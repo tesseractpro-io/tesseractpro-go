@@ -1,0 +1,25 @@
+{
+  "market": "btcusdt",
+  "timeframe": "1h",
+  "data": [
+    {
+      "time": 1766052000000,
+      "open": 101200,
+      "high": 101600,
+      "low": 101100,
+      "close": 101500,
+      "volume": 640.1,
+      "closed": true
+    },
+    {
+      "time": 1766055600000,
+      "open": 101500,
+      "high": 101950,
+      "low": 101420.5,
+      "close": 101873.5,
+      "volume": 812.4,
+      "closed": false
+    }
+  ],
+  "next_cursor": null
+}

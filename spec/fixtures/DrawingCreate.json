@@ -1,0 +1,19 @@
+{
+  "market": "btcusdt",
+  "timeframe": "1h",
+  "tool_id": "7f0c6a52-2b8e-4c41-9a51-0d2f3c8e9b10",
+  "points": [
+    {
+      "time": 1765958400000,
+      "price": 101250.5
+    },
+    {
+      "time": 1766044800000,
+      "price": 103900
+    }
+  ],
+  "constants": {
+    "color": "#2962ff",
+    "width": 2
+  }
+}

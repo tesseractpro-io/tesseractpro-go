@@ -1,0 +1,13 @@
+{
+  "market": "btcusdt",
+  "data": [
+    {
+      "id": "5214900311",
+      "time": 1766059200101,
+      "price": 101873.5,
+      "size": 0.012,
+      "side": "buy"
+    }
+  ],
+  "next_cursor": null
+}

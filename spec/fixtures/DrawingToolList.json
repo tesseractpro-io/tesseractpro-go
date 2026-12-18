@@ -1,0 +1,44 @@
+{
+  "data": [
+    {
+      "id": "7f0c6a52-2b8e-4c41-9a51-0d2f3c8e9b10",
+      "name": "Trend Line",
+      "category": "lines",
+      "point_count": 2,
+      "point_names": [
+        "start",
+        "end"
+      ],
+      "built_in": true,
+      "constants": [
+        {
+          "name": "color",
+          "type": "color",
+          "label": "Color",
+          "default": "#2962ff",
+          "min": null,
+          "max": null
+        },
+        {
+          "name": "width",
+          "type": "int",
+          "label": "Line width",
+          "default": 2,
+          "min": 1,
+          "max": 10
+        },
+        {
+          "name": "style",
+          "type": "select",
+          "label": "Style",
+          "default": "solid",
+          "options": [
+            "solid",
+            "dashed",
+            "dotted"
+          ]
+        }
+      ]
+    }
+  ]
+}

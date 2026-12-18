@@ -1,0 +1,7 @@
+{
+  "reads_per_minute": 600,
+  "writes_per_minute": 120,
+  "realtime_tokens_per_minute": 20,
+  "market_subscriptions": 500,
+  "market_subscriptions_per_connection": 200
+}

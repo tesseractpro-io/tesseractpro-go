@@ -1,0 +1,15 @@
+{
+  "type": "drawings.cleared",
+  "v": 1,
+  "data": {
+    "origin": {
+      "source": "app",
+      "key_id": null
+    },
+    "occurred_at": "2026-12-18T11:00:00Z",
+    "layout_id": "5a7b9c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d",
+    "market": "btcusdt",
+    "timeframe": null,
+    "deleted_count": 4
+  }
+}

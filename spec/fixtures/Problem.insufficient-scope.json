@@ -1,0 +1,8 @@
+{
+  "type": "https://api.tesseractpro.io/problems/insufficient-scope",
+  "title": "The key lacks a scope",
+  "status": 403,
+  "code": "insufficient-scope",
+  "request_id": "req_01JFX3K9W8Y7Z7",
+  "scope": "drawings:write"
+}

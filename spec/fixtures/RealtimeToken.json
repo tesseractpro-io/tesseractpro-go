@@ -1,0 +1,12 @@
+{
+  "token": "eyJhbGciOiJIUzI1NiJ9.e30.c2lnbmF0dXJl",
+  "expires_at": "2026-12-18T10:30:00Z",
+  "websocket_url": "wss://api.tesseractpro.io/v1/realtime/websocket",
+  "channels": [
+    "api_quotes:{market}",
+    "api_candles:{market}:{timeframe}",
+    "api_trades:{market}",
+    "api_layouts:3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f",
+    "api_drawings:3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f"
+  ]
+}
