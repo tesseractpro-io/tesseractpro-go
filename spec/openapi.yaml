@@ -4,11 +4,11 @@ info:
   version: 1.0.0-draft.1
   summary: Market data, layouts, charts and drawings for Tesseract Pro accounts on the Pro plan.
   description: |
-    The public REST API of Tesseract Pro, version 1. This file is the single
-    source of truth for the REST contract: piper's public handlers, the
-    TypeScript, Python and Go client libraries and the API reference are all
-    checked against it. Realtime channels and their events are specified in
-    `api/asyncapi/v1.yaml`. Design: `docs/plans/2026-12-18-public-api.md`.
+    The public REST API of Tesseract Pro, version 1. The official
+    TypeScript, Python and Go client libraries and the API reference are
+    built from this document. Realtime channels and their events are
+    specified in the companion AsyncAPI document, served next to this one
+    at `/v1/asyncapi.yaml`.
 
     ## Authentication
 
@@ -78,7 +78,7 @@ info:
       a stale tag is a `412` (`precondition-failed`).
     - Changes made through the API appear live in open Tesseract Pro apps,
       and changes made in the app reach realtime clients (see the
-      `api_layouts` and `api_drawings` channels in `api/asyncapi/v1.yaml`).
+      `api_layouts` and `api_drawings` channels of the realtime API).
   license:
     name: Proprietary API; client libraries MIT
     url: https://tesseractpro.io/terms
@@ -717,9 +717,9 @@ paths:
         Returns a short-lived token for the realtime WebSocket. The
         connection may subscribe only to the channels the key's scopes allow
         (see `channels`); channel names and event payloads are specified in
-        `api/asyncapi/v1.yaml`. Call again before `expires_at` to refresh the
-        connection (the client libraries do this). Revoking or blocking the
-        key closes its connections.
+        the realtime API (`/v1/asyncapi.yaml`). Call again before
+        `expires_at` to refresh the connection (the client libraries do
+        this). Revoking or blocking the key closes its connections.
       tags: [realtime]
       x-scope: any
       security:

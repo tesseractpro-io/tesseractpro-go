@@ -4,24 +4,26 @@ info:
   version: 1.0.0-draft.1
   description: |
     Realtime channels of the Tesseract Pro public API, version 1. The REST
-    contract is `api/openapi/v1.yaml`; both share the schemas of the public
-    DTOs (`Quote`, `Candle`, `Trade`, `Layout`, `Chart`, `Drawing`), which
-    this document references from there. Design:
-    `docs/plans/2026-12-18-public-api.md`.
+    API is specified in the companion OpenAPI document, served next to this
+    one at `/v1/openapi.yaml`; both share the schemas of the resources
+    (`Quote`, `Candle`, `Trade`, `Layout`, `Chart`, `Drawing`), which this
+    document references from there.
 
     ## Connecting
 
     1. `POST /v1/realtime/token` with the API key returns `token`,
        `expires_at`, `websocket_url` and the channel patterns the key's
        scopes allow.
-    2. Open `websocket_url` with a Centrifugo client (protocol v2, JSON) and
-       connect with `token`. The client libraries wrap this.
+    2. Open `websocket_url` with a client of the Centrifuge real-time
+       protocol (version 2, JSON encoding), such as centrifuge-js,
+       centrifuge-python or centrifuge-go, and connect with `token`. The
+       Tesseract Pro client libraries wrap this.
     3. Subscribe to channels. A channel the key may not read is refused
        (code 103, permission denied). A market subscription beyond the
        account's or the connection's limit (`GET /v1/me`, `rate_limits`) is
        refused with code 1429.
     4. Before `expires_at`, get a new token from the same endpoint; the
-       Centrifugo client calls its token getter for this. A revoked, blocked
+       protocol client calls its token getter for this. A revoked, blocked
        or expired key, a suspended account or a lapsed Pro plan gets no new
        token, and its connections are closed (revocation and blocking at
        once).
@@ -44,8 +46,8 @@ info:
     - Account channels (`api_layouts`, `api_drawings`) keep 10 minutes of
       history (at most 100 publications). A client that reconnects within
       that window recovers the missed publications in order; when the
-      Centrifugo client reports `recovered: false`, it re-reads the
-      resources over REST.
+      subscription reports `recovered: false`, it re-reads the resources
+      over REST.
     - Events of changes made in the app and through the API are the same;
       `origin` tells them apart.
   license:
@@ -183,7 +185,7 @@ components:
       name: token
       in: query
       description: |
-        The `token` from `POST /v1/realtime/token`, sent in the Centrifugo
+        The `token` from `POST /v1/realtime/token`, sent in the protocol's
         connect command (not as an HTTP parameter). Valid for 15 minutes;
         refresh through the same endpoint.
 
