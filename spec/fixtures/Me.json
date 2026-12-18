@@ -1,0 +1,22 @@
+{
+  "user_id": "3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f",
+  "plan": "pro",
+  "key": {
+    "id": "9b1f7e0a-4c2d-4e8f-a1b3-c5d7e9f1a2b4",
+    "name": "Research server",
+    "prefix": "tpro_Xk3v9Qa",
+    "scopes": [
+      "market:read",
+      "drawings:write"
+    ],
+    "created_at": "2026-12-01T08:00:00Z",
+    "expires_at": null
+  },
+  "rate_limits": {
+    "reads_per_minute": 600,
+    "writes_per_minute": 120,
+    "realtime_tokens_per_minute": 20,
+    "market_subscriptions": 500,
+    "market_subscriptions_per_connection": 200
+  }
+}

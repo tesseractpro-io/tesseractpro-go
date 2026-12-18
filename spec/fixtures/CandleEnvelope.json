@@ -1,0 +1,17 @@
+{
+  "type": "candle",
+  "v": 1,
+  "data": {
+    "market": "btcusdt",
+    "timeframe": "1h",
+    "candle": {
+      "time": 1766055600000,
+      "open": 101500,
+      "high": 101950,
+      "low": 101420.5,
+      "close": 101873.5,
+      "volume": 812.4,
+      "closed": false
+    }
+  }
+}

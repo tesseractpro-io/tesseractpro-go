@@ -1,0 +1,31 @@
+{
+  "data": [
+    {
+      "id": "0c4d2a1b-6e8f-4a0b-9c1d-2e3f4a5b6c7d",
+      "layout_id": "5a7b9c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d",
+      "market": "btcusdt",
+      "timeframe": "1h",
+      "tool_id": "7f0c6a52-2b8e-4c41-9a51-0d2f3c8e9b10",
+      "points": [
+        {
+          "time": 1765958400000,
+          "price": 101250.5
+        },
+        {
+          "time": 1766044800000.5,
+          "price": 103900
+        }
+      ],
+      "constants": {
+        "color": "#2962ff",
+        "width": 2,
+        "style": "solid"
+      },
+      "hidden": false,
+      "global": false,
+      "created_at": "2026-12-18T10:14:40.002Z",
+      "updated_at": "2026-12-18T10:15:02.418Z"
+    }
+  ],
+  "next_cursor": null
+}

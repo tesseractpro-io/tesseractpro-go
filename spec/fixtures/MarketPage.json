@@ -1,0 +1,34 @@
+{
+  "data": [
+    {
+      "id": "btcusdt",
+      "name": "Bitcoin",
+      "symbol": "btcusdt",
+      "currency": "usdt",
+      "asset_type": "crypto",
+      "precision": 2,
+      "continuous": true,
+      "market_open": true,
+      "icon_url": "https://tesseractpro.io/icons/btc.svg",
+      "lot_size": 0.001,
+      "min_quantity": 0.001,
+      "capabilities": {
+        "trades": true
+      }
+    },
+    {
+      "id": "eurusd",
+      "name": null,
+      "symbol": null,
+      "currency": null,
+      "asset_type": "forex",
+      "precision": 5,
+      "continuous": false,
+      "market_open": false,
+      "capabilities": {
+        "trades": false
+      }
+    }
+  ],
+  "next_cursor": null
+}

@@ -1,0 +1,11 @@
+name: Feature request
+description: Something the library should do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What you want to do
+      description: The task, and how the library gets in the way today.
+    validations:
+      required: true

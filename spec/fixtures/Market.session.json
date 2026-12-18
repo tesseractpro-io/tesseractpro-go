@@ -1,0 +1,13 @@
+{
+  "id": "eurusd",
+  "name": null,
+  "symbol": null,
+  "currency": null,
+  "asset_type": "forex",
+  "precision": 5,
+  "continuous": false,
+  "market_open": false,
+  "capabilities": {
+    "trades": false
+  }
+}
