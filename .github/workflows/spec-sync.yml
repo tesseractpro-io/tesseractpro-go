@@ -1,0 +1,109 @@
+name: Spec sync
+
+# Fetches the published API contract and opens (or updates) a pull request
+# when it differs from the pinned copy in spec/.
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: spec-sync
+  cancel-in-progress: false
+
+env:
+  SPEC_URL: https://api.tesseractpro.io/v1
+  BRANCH: spec-sync
+
+jobs:
+  sync:
+    name: Sync spec/
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+
+      - name: Check that the contract is published
+        id: probe
+        run: |
+          for f in openapi asyncapi; do
+            body=$(curl -fsSL --retry 3 --max-time 60 "$SPEC_URL/$f.yaml" || true)
+            if ! grep -q "^$f: 3\." <<<"$body"; then
+              echo "::notice::$SPEC_URL/$f.yaml does not serve the $f document yet; nothing to sync."
+              echo "available=false" >>"$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "available=true" >>"$GITHUB_OUTPUT"
+
+      - name: Fetch the published contract
+        id: sync
+        if: steps.probe.outputs.available == 'true'
+        run: |
+          scripts/sync-spec.sh "$SPEC_URL"
+          if git diff --quiet -- spec/openapi.yaml spec/asyncapi.yaml; then
+            echo "::notice::spec/ matches the published contract."
+            git checkout -- spec/
+            echo "changed=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >>"$GITHUB_OUTPUT"
+            echo "version=$(sed -n 's/^openapi: //p' spec/VERSION)" >>"$GITHUB_OUTPUT"
+          fi
+
+      - name: Run the tests
+        id: test
+        if: steps.sync.outputs.changed == 'true'
+        continue-on-error: true
+        run: go test ./... 2>&1 | tee "$RUNNER_TEMP/test.log"
+
+      - name: Open or update the pull request
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.sync.outputs.version }}
+          TEST_OUTCOME: ${{ steps.test.outcome }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -C "$BRANCH"
+          git add spec/
+          title="feat(spec): API contract $VERSION"
+          git commit -m "$title"
+          git push --force origin "$BRANCH"
+
+          {
+            echo "The published API contract ($SPEC_URL) differs from \`spec/\`; this pull request updates the pinned copy."
+            echo
+            echo '```'
+            git diff --stat HEAD~1 -- spec/
+            echo '```'
+            echo
+            if [ "$TEST_OUTCOME" = success ]; then
+              echo 'The tests pass with the new contract.'
+            else
+              echo "The tests fail with the new contract. Add what the failing tests name (client methods, Go types, fixtures, \`SpecVersion\`) on this branch; see CONTRIBUTING.md."
+              echo
+              echo '<details><summary>Failing tests</summary>'
+              echo
+              echo '```'
+              grep -E '^(--- FAIL|FAIL|ok|panic)|_test\.go:[0-9]+:' "$RUNNER_TEMP/test.log" | head -n 100
+              echo '```'
+              echo '</details>'
+            fi
+            echo
+            echo 'CI does not start on pull requests opened by this workflow: close and reopen the pull request to run it.'
+          } >"$RUNNER_TEMP/body.md"
+
+          if pr=$(gh pr view "$BRANCH" --json number,state -q 'select(.state == "OPEN") | .number') && [ -n "$pr" ]; then
+            gh pr edit "$pr" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --base main --head "$BRANCH" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          fi
