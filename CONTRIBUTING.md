@@ -29,6 +29,8 @@ changes, the tests show what to do by hand:
 - `TestFixturesRoundTrip` fails when a Go type no longer encodes to something its schema
   accepts. Each schema needs at least one fixture in `spec/fixtures/<Schema>.json`; add variants
   as `<Schema>.<variant>.json`.
+- `TestSpecExamplesRoundTrip` fails when an example in the spec does not decode into its Go type
+  and re-encode to something its schema accepts.
 - `TestSpecVersion` fails until `SpecVersion` in `client.go` matches `spec/VERSION`.
 
 ## Compatibility

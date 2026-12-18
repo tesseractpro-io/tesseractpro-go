@@ -241,21 +241,84 @@ components:
       title: Layout created
       payload:
         $ref: '#/components/schemas/LayoutEnvelope'
+      examples:
+        - payload:
+            type: layout.created
+            v: 1
+            data:
+              origin: { source: app, key_id: null }
+              occurred_at: '2026-12-18T10:20:31.207Z'
+              layout:
+                id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f
+                name: Swing
+                space_id: 0e2b6d7c-1a3f-4b5c-8d9e-0f1a2b3c4d5e
+                is_space_default: false
+                chart_count: 1
+                created_at: '2026-11-30T18:02:11Z'
+                updated_at: '2026-12-18T10:20:31Z'
+                charts:
+                  - { id: c-7Qm2, layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f, market: ethusdt, timeframe: 4h, placement: tiled }
     layoutUpdated:
       name: layout.updated
       title: Layout changed
       payload:
         $ref: '#/components/schemas/LayoutEnvelope'
+      examples:
+        - payload:
+            type: layout.updated
+            v: 1
+            data:
+              origin: { source: api, key_id: 9b1f7e0a-4c2d-4e8f-a1b3-c5d7e9f1a2b4 }
+              occurred_at: '2026-12-18T10:20:31.207Z'
+              layout:
+                id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f
+                name: Swing
+                space_id: 0e2b6d7c-1a3f-4b5c-8d9e-0f1a2b3c4d5e
+                is_space_default: false
+                chart_count: 1
+                created_at: '2026-11-30T18:02:11Z'
+                updated_at: '2026-12-18T10:20:31Z'
+                charts:
+                  - { id: c-7Qm2, layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f, market: ethusdt, timeframe: 4h, placement: tiled }
     layoutDeleted:
       name: layout.deleted
       title: Layout deleted
       payload:
         $ref: '#/components/schemas/LayoutDeletedEnvelope'
+      examples:
+        - payload:
+            type: layout.deleted
+            v: 1
+            data:
+              origin: { source: app, key_id: null }
+              occurred_at: '2026-12-18T10:20:31.207Z'
+              layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f
     drawingCreated:
       name: drawing.created
       title: Drawing created
       payload:
         $ref: '#/components/schemas/DrawingEnvelope'
+      examples:
+        - payload:
+            type: drawing.created
+            v: 1
+            data:
+              origin: { source: api, key_id: 9b1f7e0a-4c2d-4e8f-a1b3-c5d7e9f1a2b4 }
+              occurred_at: '2026-12-18T10:20:31.207Z'
+              drawing:
+                id: 0c4d2a1b-6e8f-4a0b-9c1d-2e3f4a5b6c7d
+                layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f
+                market: btcusdt
+                timeframe: 1h
+                tool_id: 7f0c6a52-2b8e-4c41-9a51-0d2f3c8e9b10
+                points:
+                  - { time: 1765958400000, price: 101250.5 }
+                  - { time: 1766044800000, price: 103900 }
+                constants: { color: '#2962ff', width: 2, style: solid }
+                hidden: false
+                global: false
+                created_at: '2026-12-18T10:20:31.207Z'
+                updated_at: '2026-12-18T10:20:31.207Z'
     drawingUpdated:
       name: drawing.updated
       title: Drawing changed
@@ -287,11 +350,33 @@ components:
       title: Drawing deleted
       payload:
         $ref: '#/components/schemas/DrawingDeletedEnvelope'
+      examples:
+        - payload:
+            type: drawing.deleted
+            v: 1
+            data:
+              origin: { source: app, key_id: null }
+              occurred_at: '2026-12-18T10:20:31.207Z'
+              drawing_id: 0c4d2a1b-6e8f-4a0b-9c1d-2e3f4a5b6c7d
+              layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f
+              market: btcusdt
+              timeframe: 1h
     drawingsCleared:
       name: drawings.cleared
       title: All drawings of a chart deleted
       payload:
         $ref: '#/components/schemas/DrawingsClearedEnvelope'
+      examples:
+        - payload:
+            type: drawings.cleared
+            v: 1
+            data:
+              origin: { source: app, key_id: null }
+              occurred_at: '2026-12-18T10:20:31.207Z'
+              layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f
+              market: btcusdt
+              timeframe: 1h
+              deleted_count: 4
 
   schemas:
     Version:
@@ -305,12 +390,15 @@ components:
       properties:
         source:
           type: string
-          enum: [app, api]
-          description: Where the change was made. New values may appear within v1.
+          enum: [app, api, console]
+          description: |
+            Where the change was made: the app, a request with an API key, or
+            the live console of the API documentation. New values may appear
+            within v1.
         key_id:
           type: [string, 'null']
           format: uuid
-          description: The API key that made the change; `null` for the app.
+          description: The API key that made the change; `null` for the app and the console.
 
     AccountEventBase:
       type: object

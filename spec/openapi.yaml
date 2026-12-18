@@ -122,6 +122,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Me' }
+              examples:
+                me: { $ref: '#/components/examples/Me' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '402': { $ref: '#/components/responses/PlanRequired' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -160,6 +162,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MarketPage' }
+              examples:
+                marketPage: { $ref: '#/components/examples/MarketPage' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '402': { $ref: '#/components/responses/PlanRequired' }
@@ -189,6 +193,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Market' }
+              examples:
+                market: { $ref: '#/components/examples/Market' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '402': { $ref: '#/components/responses/PlanRequired' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -228,6 +234,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/QuoteList' }
+              examples:
+                quoteList: { $ref: '#/components/examples/QuoteList' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '402': { $ref: '#/components/responses/PlanRequired' }
@@ -281,6 +289,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/CandlePage' }
+              examples:
+                candlePage: { $ref: '#/components/examples/CandlePage' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '402': { $ref: '#/components/responses/PlanRequired' }
@@ -331,6 +341,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TradePage' }
+              examples:
+                tradePage: { $ref: '#/components/examples/TradePage' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '402': { $ref: '#/components/responses/PlanRequired' }
@@ -366,6 +378,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/LayoutPage' }
+              examples:
+                layoutPage: { $ref: '#/components/examples/LayoutPage' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '402': { $ref: '#/components/responses/PlanRequired' }
@@ -396,6 +410,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Layout' }
+              examples:
+                layout: { $ref: '#/components/examples/Layout' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '402': { $ref: '#/components/responses/PlanRequired' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -427,6 +443,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Chart' }
+              examples:
+                chart: { $ref: '#/components/examples/Chart' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '402': { $ref: '#/components/responses/PlanRequired' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -468,6 +486,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Chart' }
+              examples:
+                chart: { $ref: '#/components/examples/Chart' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '402': { $ref: '#/components/responses/PlanRequired' }
@@ -503,6 +523,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/DrawingToolList' }
+              examples:
+                drawingToolList: { $ref: '#/components/examples/DrawingToolList' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '402': { $ref: '#/components/responses/PlanRequired' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -546,6 +568,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/DrawingPage' }
+              examples:
+                drawingPage: { $ref: '#/components/examples/DrawingPage' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '402': { $ref: '#/components/responses/PlanRequired' }
@@ -597,6 +621,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Drawing' }
+              examples:
+                drawing: { $ref: '#/components/examples/Drawing' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '402': { $ref: '#/components/responses/PlanRequired' }
@@ -630,6 +656,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Drawing' }
+              examples:
+                drawing: { $ref: '#/components/examples/Drawing' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '402': { $ref: '#/components/responses/PlanRequired' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -672,6 +700,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Drawing' }
+              examples:
+                drawing: { $ref: '#/components/examples/Drawing' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '402': { $ref: '#/components/responses/PlanRequired' }
@@ -735,6 +765,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RealtimeToken' }
+              examples:
+                realtimeToken: { $ref: '#/components/examples/RealtimeToken' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '402': { $ref: '#/components/responses/PlanRequired' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -743,6 +775,177 @@ paths:
         '503': { $ref: '#/components/responses/Unavailable' }
 
 components:
+  examples:
+    Me:
+      summary: A key with market and drawing scopes
+      value:
+        user_id: 5d1e8c3a-0f2b-4a6d-8e9c-1b2a3c4d5e6f
+        plan: pro
+        key:
+          id: 9b1f7e0a-4c2d-4e8f-a1b3-c5d7e9f1a2b4
+          name: Research server
+          prefix: tpro_Xk3v9Qa
+          scopes: [market:read, drawings:read, drawings:write]
+          created_at: '2026-12-01T09:12:44Z'
+          expires_at: '2027-03-01T09:12:44Z'
+        rate_limits:
+          reads_per_minute: 600
+          writes_per_minute: 120
+          realtime_tokens_per_minute: 20
+          market_subscriptions: 500
+          market_subscriptions_per_connection: 200
+    Market:
+      summary: A crypto market that records trades
+      value:
+        id: btcusdt
+        name: Bitcoin
+        symbol: btcusdt
+        currency: usdt
+        asset_type: crypto
+        precision: 2
+        continuous: true
+        market_open: true
+        icon_url: null
+        lot_size: 0.00001
+        min_quantity: 0.00001
+        capabilities: { trades: true }
+    MarketPage:
+      summary: The first page of crypto markets
+      value:
+        data:
+          - id: btcusdt
+            name: Bitcoin
+            symbol: btcusdt
+            currency: usdt
+            asset_type: crypto
+            precision: 2
+            continuous: true
+            market_open: true
+            icon_url: null
+            lot_size: 0.00001
+            min_quantity: 0.00001
+            capabilities: { trades: true }
+          - id: ethusdt
+            name: Ethereum
+            symbol: ethusdt
+            currency: usdt
+            asset_type: crypto
+            precision: 2
+            continuous: true
+            market_open: true
+            icon_url: null
+            lot_size: 0.0001
+            min_quantity: 0.0001
+            capabilities: { trades: true }
+        next_cursor: eyJrIjoiZXRodXNkdCJ9
+    QuoteList:
+      summary: Two quotes
+      value:
+        data:
+          - { market: btcusdt, price: 101873.5, change_24h_percent: 1.92, time: 1766059200123 }
+          - { market: eurusd, price: 1.04712, change_24h_percent: -0.18, time: 1766059199870 }
+    CandlePage:
+      summary: The newest hourly candles, the last one forming
+      value:
+        market: btcusdt
+        timeframe: 1h
+        data:
+          - { time: 1766048400000, open: 101102.1, high: 101640, low: 100980.4, close: 101500, volume: 1204.7, closed: true }
+          - { time: 1766052000000, open: 101500, high: 101720.3, low: 101310, close: 101498.2, volume: 966.1, closed: true }
+          - { time: 1766055600000, open: 101498.2, high: 101950, low: 101420.5, close: 101873.5, volume: 812.4, closed: false }
+        next_cursor: eyJlIjoxNzY2MDQ4NDAwMDAwfQ
+    TradePage:
+      summary: Trades of one second
+      value:
+        market: btcusdt
+        data:
+          - { id: '5214900310', time: 1766059200050, price: 101873.4, size: 0.25, side: sell }
+          - { id: '5214900311', time: 1766059200101, price: 101873.5, size: 0.012, side: buy }
+        next_cursor: eyJhIjoiNTIxNDkwMDMxMSJ9
+    LayoutPage:
+      summary: The caller's layouts
+      value:
+        data:
+          - id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f
+            name: Swing
+            space_id: 0e2b6d7c-1a3f-4b5c-8d9e-0f1a2b3c4d5e
+            is_space_default: false
+            chart_count: 2
+            created_at: '2026-11-30T18:02:11Z'
+            updated_at: '2026-12-18T10:14:59Z'
+        next_cursor: null
+    Layout:
+      summary: A layout with two charts
+      value:
+        id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f
+        name: Swing
+        space_id: 0e2b6d7c-1a3f-4b5c-8d9e-0f1a2b3c4d5e
+        is_space_default: false
+        chart_count: 2
+        created_at: '2026-11-30T18:02:11Z'
+        updated_at: '2026-12-18T10:14:59Z'
+        charts:
+          - { id: c-7Qm2, layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f, market: btcusdt, timeframe: 1h, placement: tiled }
+          - { id: c-k91X, layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f, market: null, timeframe: 1D, placement: tiled }
+    Chart:
+      summary: A chart with its own market
+      value: { id: c-7Qm2, layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f, market: ethusdt, timeframe: 4h, placement: tiled }
+    DrawingToolList:
+      summary: One built-in tool
+      value:
+        data:
+          - id: 7f0c6a52-2b8e-4c41-9a51-0d2f3c8e9b10
+            name: Trend Line
+            category: Lines
+            point_count: 2
+            point_names: [Start, End]
+            built_in: true
+            constants:
+              - { name: color, type: color, label: Color, default: '#2962ff' }
+              - { name: width, type: int, label: Width, default: 1, min: 1, max: 10 }
+              - { name: style, type: select, label: Style, default: solid, options: [solid, dashed, dotted] }
+    Drawing:
+      summary: A trend line
+      value:
+        id: 0c4d2a1b-6e8f-4a0b-9c1d-2e3f4a5b6c7d
+        layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f
+        market: btcusdt
+        timeframe: 1h
+        tool_id: 7f0c6a52-2b8e-4c41-9a51-0d2f3c8e9b10
+        points:
+          - { time: 1765958400000, price: 101250.5 }
+          - { time: 1766044800000, price: 103900 }
+        constants: { color: '#2962ff', width: 2, style: solid }
+        hidden: false
+        global: false
+        created_at: '2026-12-18T10:14:40.002Z'
+        updated_at: '2026-12-18T10:14:40.002Z'
+    DrawingPage:
+      summary: The drawings of one market and timeframe
+      value:
+        data:
+          - id: 0c4d2a1b-6e8f-4a0b-9c1d-2e3f4a5b6c7d
+            layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f
+            market: btcusdt
+            timeframe: 1h
+            tool_id: 7f0c6a52-2b8e-4c41-9a51-0d2f3c8e9b10
+            points:
+              - { time: 1765958400000, price: 101250.5 }
+              - { time: 1766044800000, price: 103900 }
+            constants: { color: '#2962ff', width: 2, style: solid }
+            hidden: false
+            global: false
+            created_at: '2026-12-18T10:14:40.002Z'
+            updated_at: '2026-12-18T10:14:40.002Z'
+        next_cursor: null
+    RealtimeToken:
+      summary: A token for market and drawing channels
+      value:
+        token: rt_example_7Hc2kQm9VxL4pN8sT1wZ
+        expires_at: '2026-12-18T10:30:00Z'
+        websocket_url: wss://api.tesseractpro.io/v1/realtime/websocket
+        channels: ['api_quotes:{market}', 'api_candles:{market}:{timeframe}', 'api_trades:{market}', 'api_drawings:5d1e8c3a-0f2b-4a6d-8e9c-1b2a3c4d5e6f']
+
   securitySchemes:
     apiKey:
       type: http

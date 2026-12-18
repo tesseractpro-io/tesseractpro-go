@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -191,6 +192,79 @@ func TestFixturesRoundTrip(t *testing.T) {
 			}
 			return out
 		})
+	}
+}
+
+// TestSpecExamplesRoundTrip decodes every example of the OpenAPI document
+// (components/examples, named after their schema) and every message example
+// of the AsyncAPI document through the Go types, and validates the result.
+func TestSpecExamplesRoundTrip(t *testing.T) {
+	c := loadContract(t)
+	examples, _ := c.OpenAPI["components"].(map[string]any)["examples"].(map[string]any)
+	if len(examples) == 0 {
+		t.Fatal("the OpenAPI document has no components/examples")
+	}
+	for name, ex := range examples {
+		t.Run("openapi/"+name, func(t *testing.T) {
+			proto, ok := openAPITypes[name]
+			if !ok {
+				t.Fatalf("example %s is not named after a schema with a Go type", name)
+			}
+			raw, err := json.Marshal(ex.(map[string]any)["value"])
+			if err != nil {
+				t.Fatal(err)
+			}
+			ptr := reflect.New(reflect.TypeOf(proto))
+			if err := json.Unmarshal(raw, ptr.Interface()); err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			out, err := json.Marshal(ptr.Elem().Interface())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := c.Validate(mockapi.SchemaURL(mockapi.OpenAPIURL, name), out); err != nil {
+				t.Errorf("re-encoded example does not match the schema: %v\n%s", err, out)
+			}
+		})
+	}
+
+	messages := c.AsyncAPI["components"].(map[string]any)["messages"].(map[string]any)
+	for name, m := range messages {
+		msg := m.(map[string]any)
+		ref := msg["payload"].(map[string]any)["$ref"].(string)
+		schema := ref[strings.LastIndex(ref, "/")+1:]
+		decode, ok := envelopeDecoders[schema]
+		if !ok {
+			t.Errorf("message %s: payload %s has no decoder", name, schema)
+			continue
+		}
+		exs, _ := msg["examples"].([]any)
+		if len(exs) == 0 {
+			t.Errorf("message %s has no example", name)
+		}
+		for i, ex := range exs {
+			t.Run(fmt.Sprintf("asyncapi/%s/%d", name, i), func(t *testing.T) {
+				raw, err := json.Marshal(ex.(map[string]any)["payload"])
+				if err != nil {
+					t.Fatal(err)
+				}
+				typ, ev, ok, err := decode(raw)
+				if err != nil || !ok {
+					t.Fatalf("decode: ok=%v err=%v", ok, err)
+				}
+				data, err := json.Marshal(ev)
+				if err != nil {
+					t.Fatal(err)
+				}
+				out, err := json.Marshal(envelope{Type: typ, V: 1, Data: data})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := c.Validate(mockapi.SchemaURL(mockapi.AsyncAPIURL, schema), out); err != nil {
+					t.Errorf("re-encoded example does not match the schema: %v\n%s", err, out)
+				}
+			})
+		}
 	}
 }
 
