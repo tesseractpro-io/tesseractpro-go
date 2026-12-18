@@ -1,0 +1,76 @@
+name: Release
+
+# release-please keeps a release pull request with the next version and the
+# changelog from Conventional Commits. Merging it tags vX.Y.Z and creates the
+# GitHub release. For Go the tag is the release: the module proxy serves it
+# to `go get` without a publish step.
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Release PR and tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        id: release
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  publish:
+    name: Verify the tag and announce it to the Go module proxy
+    needs: release-please
+    # Disabled until publishing is enabled: set the repository variable
+    # PUBLISH_ENABLED to "true".
+    if: needs.release-please.outputs.release_created == 'true' && vars.PUBLISH_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+      VERSION: ${{ needs.release-please.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Verify the tag
+        run: |
+          module=$(go list -m)
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::$TAG is not a semver tag"; exit 1; }
+          [ "$TAG" = "v$VERSION" ] || { echo "::error::tag $TAG does not match version $VERSION"; exit 1; }
+          grep -q "Version = \"$VERSION\"" client.go || { echo "::error::Version in client.go is not $VERSION"; exit 1; }
+          major=${VERSION%%.*}
+          if [ "$major" -ge 2 ] && [[ $module != */v$major ]]; then
+            echo "::error::module $module needs the /v$major suffix for $TAG"; exit 1
+          fi
+          echo "module=$module" >>"$GITHUB_ENV"
+      - name: Test the tagged code
+        run: go test -race ./...
+      - name: Announce the tag to the Go module proxy
+        run: |
+          tmp=$(mktemp -d)
+          cd "$tmp"
+          go mod init example.com/verify
+          GOPROXY=https://proxy.golang.org GOFLAGS=-mod=mod go list -m "$module@$TAG"

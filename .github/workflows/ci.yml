@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Use the Go version of the matrix entry, never a toolchain download.
+  GOTOOLCHAIN: local
+  # Tests that check the library against the pinned contract in spec/.
+  CONTRACT_TESTS: ^(TestEveryOperationHasAMethod|TestSchemasHaveGoTypes|TestFixturesRoundTrip|TestSpecExamplesRoundTrip|TestUnknownEventTypesAreSkipped|TestSpecVersion|TestProblemCodesClassified)$
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+      - name: gofmt
+        run: make fmt
+      - name: go mod tidy
+        run: go mod tidy -diff
+      - name: go vet
+        run: make vet
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.16.0
+      - name: shellcheck
+        run: shellcheck scripts/*.sh
+
+  test:
+    name: Test (Go ${{ matrix.go }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest supported version (go.mod) and the latest release.
+        go: ['1.23', stable]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ matrix.go }}
+      - name: Build (library and examples)
+        run: go build ./... ./examples/...
+      - name: go vet
+        run: go vet ./...
+      - name: Unit tests
+        run: go list ./... | grep -v /examples/ | xargs go test -race -skip "$CONTRACT_TESTS"
+      - name: Contract tests against spec/
+        run: go test -race -run "$CONTRACT_TESTS" -v .
+      - name: Examples
+        run: go test -race -v ./examples/...
