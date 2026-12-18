@@ -1,0 +1,1441 @@
+openapi: 3.1.0
+info:
+  title: Tesseract Pro Public API
+  version: 1.0.0-draft.1
+  summary: Market data, layouts, charts and drawings for Tesseract Pro accounts on the Pro plan.
+  description: |
+    The public REST API of Tesseract Pro, version 1. This file is the single
+    source of truth for the REST contract: piper's public handlers, the
+    TypeScript, Python and Go client libraries and the API reference are all
+    checked against it. Realtime channels and their events are specified in
+    `api/asyncapi/v1.yaml`. Design: `docs/plans/2026-12-18-public-api.md`.
+
+    ## Authentication
+
+    Every request carries a personal API key, created in Settings → API keys:
+
+        Authorization: Bearer tpro_…
+
+    A key belongs to one user and acts as that user, limited to the scopes it
+    was created with. Keys work only while the account is on the Pro plan.
+    Keys are secrets: use them from a server, never from a web page.
+
+    ## Scopes
+
+    | Scope | Grants |
+    |---|---|
+    | `market:read` | markets, quotes, candles, trades; market channels |
+    | `layouts:read` | layouts and their charts; layout events |
+    | `layouts:write` | changing a chart's market and timeframe |
+    | `drawings:read` | drawings and drawing tools; drawing events |
+    | `drawings:write` | creating, changing and deleting drawings |
+
+    `layouts:write` implies `layouts:read`, and `drawings:write` implies
+    `drawings:read`. An operation states its scope in its `security`
+    requirement and in `x-scope`.
+
+    ## Conventions
+
+    - JSON only, UTF-8. Unknown request fields are rejected (`422`).
+      Clients must ignore unknown response fields and tolerate enum values
+      they do not know: both are additive changes within v1.
+    - Resource times (`created_at`, `updated_at`, `expires_at`) are RFC 3339
+      strings in UTC. Market data times (`time`, `start`, `end`) are Unix
+      epoch milliseconds.
+    - Timeframes are a positive integer and a case-sensitive unit:
+      `s` seconds, `m` minutes, `h` hours, `D` days, `W` weeks, `M` months
+      (`1m`, `15m`, `4h`, `1D`, `1W`, `1M`). Limits: up to `60s`, `1440m`,
+      `24h`, `365D`, `52W`, `12M`. Days, weeks and months are trading
+      periods of the market's session calendar, the bars the charts show.
+    - Lists are cursor-paginated: pass `limit` and the `next_cursor` of the
+      previous page as `cursor`. `next_cursor` is `null` on the last page.
+      Cursors are opaque and expire after 24 hours.
+    - Every response carries `Request-Id`; quote it to support.
+
+    ## Errors
+
+    Every non-2xx response is an RFC 9457 problem (`application/problem+json`)
+    with a stable `code`. The `type` URI is
+    `https://api.tesseractpro.io/problems/<code>`.
+
+    ## Rate limits
+
+    Limits apply per key and per user (all of a user's keys together). Each
+    response carries `RateLimit-Limit`, `RateLimit-Remaining` and
+    `RateLimit-Reset` for the bucket the request used; a `429` adds
+    `Retry-After`. Default budgets per minute: 600 reads, 120 writes, 20
+    realtime token exchanges.
+
+    ## Writes
+
+    - `POST` accepts `Idempotency-Key` (1-255 printable ASCII characters).
+      A retry with the same key and the same request within 24 hours returns
+      the first response with `Idempotent-Replayed: true`; the same key with
+      a different request is a `422` (`idempotency-key-reused`); a retry
+      while the first is still running is a `409`
+      (`idempotency-in-progress`).
+    - Resources return an `ETag`. `PATCH` and `DELETE` accept `If-Match`;
+      a stale tag is a `412` (`precondition-failed`).
+    - Changes made through the API appear live in open Tesseract Pro apps,
+      and changes made in the app reach realtime clients (see the
+      `api_layouts` and `api_drawings` channels in `api/asyncapi/v1.yaml`).
+  license:
+    name: Proprietary API; client libraries MIT
+    url: https://tesseractpro.io/terms
+  contact:
+    name: Tesseract Pro support
+    url: https://tesseractpro.io
+servers:
+  - url: https://api.tesseractpro.io/v1
+    description: Production
+security:
+  - apiKey: []
+tags:
+  - name: account
+    description: The key in use and its limits.
+  - name: market-data
+    description: Markets, quotes, candles and trades.
+  - name: layouts
+    description: Layouts and the charts in them.
+  - name: drawings
+    description: Drawings on charts and the tools that make them.
+  - name: realtime
+    description: Connection tokens for the realtime WebSocket.
+
+paths:
+  /me:
+    get:
+      operationId: getMe
+      summary: The key in use, its owner and its limits
+      tags: [account]
+      x-scope: any
+      security:
+        - apiKey: []
+      responses:
+        '200':
+          description: The key and its limits.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /markets:
+    get:
+      operationId: listMarkets
+      summary: Active markets
+      description: Markets that are active, ordered by identifier.
+      tags: [market-data]
+      x-scope: market:read
+      security:
+        - apiKey: [market:read]
+      parameters:
+        - name: asset_type
+          in: query
+          description: Only markets of this asset type.
+          schema: { $ref: '#/components/schemas/AssetType' }
+        - name: q
+          in: query
+          description: Case-insensitive match on identifier, symbol or name.
+          schema: { type: string, minLength: 1, maxLength: 64 }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of markets.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MarketPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /markets/{market}:
+    get:
+      operationId: getMarket
+      summary: One active market
+      tags: [market-data]
+      x-scope: market:read
+      security:
+        - apiKey: [market:read]
+      parameters:
+        - $ref: '#/components/parameters/Market'
+      responses:
+        '200':
+          description: The market.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Market' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /quotes:
+    get:
+      operationId: listQuotes
+      summary: Latest price and 24-hour change of up to 50 markets
+      tags: [market-data]
+      x-scope: market:read
+      security:
+        - apiKey: [market:read]
+      parameters:
+        - name: markets
+          in: query
+          required: true
+          description: Market identifiers, comma-separated (`btcusdt,ethusdt`) or repeated.
+          style: form
+          explode: false
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 50
+            items: { $ref: '#/components/schemas/MarketId' }
+      responses:
+        '200':
+          description: One quote per requested market, in request order. A market with no price yet has `price` null.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuoteList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /markets/{market}/candles:
+    get:
+      operationId: listCandles
+      summary: Candles of a market on one timeframe
+      description: |
+        Bars that open in `[start, end)`, oldest first within a page. Paging
+        walks back in time: the first page holds the newest `limit` bars
+        before `end`, `next_cursor` the bars before those. Without `start`
+        paging continues to the oldest stored bar. The newest bar may still
+        be forming (`closed: false`); it is final once a bar after it exists.
+      tags: [market-data]
+      x-scope: market:read
+      security:
+        - apiKey: [market:read]
+      parameters:
+        - $ref: '#/components/parameters/Market'
+        - name: timeframe
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/Timeframe' }
+        - name: start
+          in: query
+          description: Earliest bar open time to include, epoch ms.
+          schema: { type: integer, format: int64, minimum: 0 }
+        - name: end
+          in: query
+          description: Bars opening at or after this time are excluded, epoch ms. Defaults to now.
+          schema: { type: integer, format: int64, minimum: 0 }
+        - name: limit
+          in: query
+          description: Bars per page.
+          schema: { type: integer, minimum: 1, maximum: 5000, default: 500 }
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of candles.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CandlePage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /markets/{market}/trades:
+    get:
+      operationId: listTrades
+      summary: Recorded trades of a market
+      description: |
+        Trades executed in `[start, end)`, oldest first; `next_cursor`
+        continues after the last trade of the page. The window is at most 24
+        hours. Only markets whose `capabilities.trades` is true record
+        trades; any other market answers `404` with code
+        `trades-not-recorded`.
+      tags: [market-data]
+      x-scope: market:read
+      security:
+        - apiKey: [market:read]
+      parameters:
+        - $ref: '#/components/parameters/Market'
+        - name: start
+          in: query
+          description: Earliest trade time, epoch ms. Defaults to one hour before `end`.
+          schema: { type: integer, format: int64, minimum: 0 }
+        - name: end
+          in: query
+          description: Trades at or after this time are excluded, epoch ms. Defaults to now.
+          schema: { type: integer, format: int64, minimum: 0 }
+        - name: limit
+          in: query
+          description: Trades per page.
+          schema: { type: integer, minimum: 1, maximum: 5000, default: 1000 }
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of trades.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TradePage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /layouts:
+    get:
+      operationId: listLayouts
+      summary: The caller's layouts
+      description: |
+        Layouts the caller may edit in the app: its own layouts, and the
+        default layout of each space it owns or administers. Ordered by
+        `updated_at`, newest first.
+      tags: [layouts]
+      x-scope: layouts:read
+      security:
+        - apiKey: [layouts:read]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of layouts.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LayoutPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /layouts/{layout_id}:
+    get:
+      operationId: getLayout
+      summary: One layout with its charts
+      tags: [layouts]
+      x-scope: layouts:read
+      security:
+        - apiKey: [layouts:read]
+      parameters:
+        - $ref: '#/components/parameters/LayoutId'
+      responses:
+        '200':
+          description: The layout.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Layout' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /layouts/{layout_id}/charts/{chart_id}:
+    get:
+      operationId: getChart
+      summary: One chart of a layout
+      tags: [layouts]
+      x-scope: layouts:read
+      security:
+        - apiKey: [layouts:read]
+      parameters:
+        - $ref: '#/components/parameters/LayoutId'
+        - $ref: '#/components/parameters/ChartId'
+      responses:
+        '200':
+          description: The chart. Its `ETag` is the layout's.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Chart' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    patch:
+      operationId: updateChart
+      summary: Set a chart's market or timeframe
+      description: |
+        Changes one chart and nothing else in the layout; concurrent edits
+        to other parts of the layout in the app are kept. Open apps show the
+        change at once. With `If-Match`, the change applies only while the
+        layout's `ETag` is unchanged.
+      tags: [layouts]
+      x-scope: layouts:write
+      security:
+        - apiKey: [layouts:write]
+      parameters:
+        - $ref: '#/components/parameters/LayoutId'
+        - $ref: '#/components/parameters/ChartId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChartUpdate' }
+            example: { market: ethusdt, timeframe: 4h }
+      responses:
+        '200':
+          description: The changed chart.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Chart' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /drawing-tools:
+    get:
+      operationId: listDrawingTools
+      summary: Tools that drawings can be made with
+      description: |
+        The drawing tools the caller can place: the built-in tools and the
+        tscript drawing tools the caller owns or uses. A tool fixes how many
+        points a drawing has and which settings (`constants`) it takes; the
+        app and the API validate drawings against the same definition.
+      tags: [drawings]
+      x-scope: drawings:read
+      security:
+        - apiKey: [drawings:read]
+      responses:
+        '200':
+          description: The tools.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DrawingToolList' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /layouts/{layout_id}/drawings:
+    get:
+      operationId: listDrawings
+      summary: Drawings of a layout
+      description: |
+        Drawings belong to a layout, a market and a timeframe, as in the
+        app. Drawings marked global show on every timeframe of their market;
+        filtering by timeframe includes them. Ordered by `created_at`,
+        oldest first.
+      tags: [drawings]
+      x-scope: drawings:read
+      security:
+        - apiKey: [drawings:read]
+      parameters:
+        - $ref: '#/components/parameters/LayoutId'
+        - name: market
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/MarketId' }
+        - name: timeframe
+          in: query
+          description: Only drawings made on this timeframe, plus the market's global drawings.
+          schema: { $ref: '#/components/schemas/Timeframe' }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of drawings.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DrawingPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createDrawing
+      summary: Draw on a chart
+      description: |
+        Validated against the tool's definition (`GET /drawing-tools`):
+        exactly `point_count` points with finite time and price, and only
+        the tool's constants, each of its type and within its range.
+        Constants left out take the tool's defaults. Open apps showing the
+        layout, market and timeframe show the drawing at once.
+      tags: [drawings]
+      x-scope: drawings:write
+      security:
+        - apiKey: [drawings:write]
+      parameters:
+        - $ref: '#/components/parameters/LayoutId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DrawingCreate' }
+            example:
+              market: btcusdt
+              timeframe: 1h
+              tool_id: 7f0c6a52-2b8e-4c41-9a51-0d2f3c8e9b10
+              points:
+                - { time: 1765958400000, price: 101250.5 }
+                - { time: 1766044800000, price: 103900 }
+              constants: { color: '#2962ff', width: 2 }
+      responses:
+        '201':
+          description: The new drawing.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            Location: { $ref: '#/components/headers/Location' }
+            Idempotent-Replayed: { $ref: '#/components/headers/Idempotent-Replayed' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Drawing' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /drawings/{drawing_id}:
+    get:
+      operationId: getDrawing
+      summary: One drawing
+      tags: [drawings]
+      x-scope: drawings:read
+      security:
+        - apiKey: [drawings:read]
+      parameters:
+        - $ref: '#/components/parameters/DrawingId'
+      responses:
+        '200':
+          description: The drawing.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Drawing' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    patch:
+      operationId: updateDrawing
+      summary: Change a drawing
+      description: |
+        Sets the fields given. `points` replaces all points; `constants`
+        sets the constants given and keeps the others. Validation is that of
+        `createDrawing`.
+      tags: [drawings]
+      x-scope: drawings:write
+      security:
+        - apiKey: [drawings:write]
+      parameters:
+        - $ref: '#/components/parameters/DrawingId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DrawingUpdate' }
+            example:
+              points:
+                - { time: 1765958400000, price: 101000 }
+                - { time: 1766044800000, price: 104200 }
+      responses:
+        '200':
+          description: The changed drawing.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Drawing' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      operationId: deleteDrawing
+      summary: Delete a drawing
+      tags: [drawings]
+      x-scope: drawings:write
+      security:
+        - apiKey: [drawings:write]
+      parameters:
+        - $ref: '#/components/parameters/DrawingId'
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Deleted.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /realtime/token:
+    post:
+      operationId: createRealtimeToken
+      summary: Exchange the API key for a realtime connection token
+      description: |
+        Returns a short-lived token for the realtime WebSocket. The
+        connection may subscribe only to the channels the key's scopes allow
+        (see `channels`); channel names and event payloads are specified in
+        `api/asyncapi/v1.yaml`. Call again before `expires_at` to refresh the
+        connection (the client libraries do this). Revoking or blocking the
+        key closes its connections.
+      tags: [realtime]
+      x-scope: any
+      security:
+        - apiKey: []
+      responses:
+        '201':
+          description: The connection token.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RealtimeToken' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+components:
+  securitySchemes:
+    apiKey:
+      type: http
+      scheme: bearer
+      bearerFormat: tpro API key
+      description: |
+        A personal API key (`tpro_` followed by 43 base64url characters),
+        created in Settings → API keys. Only its SHA-256 is stored; the key
+        is shown once, when it is created.
+
+  parameters:
+    Market:
+      name: market
+      in: path
+      required: true
+      description: Market identifier, as listed by `GET /markets`.
+      schema: { $ref: '#/components/schemas/MarketId' }
+    LayoutId:
+      name: layout_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ChartId:
+      name: chart_id
+      in: path
+      required: true
+      description: The chart's id within its layout (`Chart.id`).
+      schema: { $ref: '#/components/schemas/ChartId' }
+    DrawingId:
+      name: drawing_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Limit:
+      name: limit
+      in: query
+      description: Items per page.
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    Cursor:
+      name: cursor
+      in: query
+      description: The `next_cursor` of the previous page.
+      schema: { type: string, minLength: 1, maxLength: 512 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      description: Makes a retried `POST` safe; see Writes.
+      schema: { type: string, minLength: 1, maxLength: 255, pattern: '^[\x21-\x7E]+$' }
+    IfMatch:
+      name: If-Match
+      in: header
+      description: The `ETag` the change is based on; a stale tag is a `412`.
+      schema: { type: string, minLength: 3, maxLength: 128 }
+
+  headers:
+    Request-Id:
+      description: Identifies the request in logs and support.
+      schema: { type: string }
+    ETag:
+      description: Version of the resource, for `If-Match`.
+      schema: { type: string }
+    Location:
+      description: URL of the created resource.
+      schema: { type: string, format: uri-reference }
+    Idempotent-Replayed:
+      description: Present and `true` when the response replays an earlier request with the same `Idempotency-Key`.
+      schema: { type: string, enum: ['true'] }
+    RateLimit-Limit:
+      description: Requests the bucket allows per window.
+      schema: { type: integer }
+    RateLimit-Remaining:
+      description: Requests left in the current window.
+      schema: { type: integer }
+    RateLimit-Reset:
+      description: Seconds until the bucket is full again.
+      schema: { type: integer }
+    Retry-After:
+      description: Seconds to wait before retrying.
+      schema: { type: integer }
+
+  responses:
+    BadRequest:
+      description: The request is malformed (unparseable JSON, a bad query parameter, an unknown or expired cursor). Code `invalid-request`.
+      headers:
+        Request-Id: { $ref: '#/components/headers/Request-Id' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthenticated:
+      description: |
+        No key, or a key that does not authenticate. Codes: `unauthenticated`
+        (no or malformed `Authorization`), `invalid-api-key` (unknown or
+        revoked), `api-key-expired`.
+      headers:
+        Request-Id: { $ref: '#/components/headers/Request-Id' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    PlanRequired:
+      description: The account is not on the Pro plan. Code `plan-required`.
+      headers:
+        Request-Id: { $ref: '#/components/headers/Request-Id' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: |
+        The key may not do this. Codes: `insufficient-scope` (the problem's
+        `scope` names the missing scope), `api-key-blocked` (blocked by
+        Tesseract Pro), `api-access-suspended` (the account's API access is
+        suspended), `account-blocked`.
+      headers:
+        Request-Id: { $ref: '#/components/headers/Request-Id' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: |
+        No such resource visible to the caller (`not-found`); for trades also
+        `trades-not-recorded`. Resources of other users are indistinguishable
+        from missing ones.
+      headers:
+        Request-Id: { $ref: '#/components/headers/Request-Id' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Conflict:
+      description: |
+        The first request with this `Idempotency-Key` is still running.
+        Code `idempotency-in-progress`.
+      headers:
+        Request-Id: { $ref: '#/components/headers/Request-Id' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    PreconditionFailed:
+      description: '`If-Match` names a version that is no longer current. Code `precondition-failed`.'
+      headers:
+        Request-Id: { $ref: '#/components/headers/Request-Id' }
+        ETag: { $ref: '#/components/headers/ETag' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unprocessable:
+      description: |
+        Well-formed but invalid. Codes: `validation-failed` (`errors` lists
+        each field), `unsupported-timeframe`, `idempotency-key-reused`.
+      headers:
+        Request-Id: { $ref: '#/components/headers/Request-Id' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    RateLimited:
+      description: A rate limit was reached. Code `rate-limited`.
+      headers:
+        Request-Id: { $ref: '#/components/headers/Request-Id' }
+        Retry-After: { $ref: '#/components/headers/Retry-After' }
+        RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+        RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+        RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Internal:
+      description: An unexpected error; details are only logged. Code `internal`.
+      headers:
+        Request-Id: { $ref: '#/components/headers/Request-Id' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unavailable:
+      description: A dependency is unavailable; retry with backoff. Code `unavailable`.
+      headers:
+        Request-Id: { $ref: '#/components/headers/Request-Id' }
+        Retry-After: { $ref: '#/components/headers/Retry-After' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    Problem:
+      type: object
+      description: RFC 9457 problem details with Tesseract Pro extensions.
+      required: [type, title, status, code, request_id]
+      properties:
+        type:
+          type: string
+          format: uri
+          description: '`https://api.tesseractpro.io/problems/<code>`.'
+        title:
+          type: string
+          description: Short summary, the same for every occurrence of the code.
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+          description: Explanation of this occurrence.
+        instance:
+          type: string
+          description: The request path.
+        code: { $ref: '#/components/schemas/ProblemCode' }
+        request_id:
+          type: string
+        scope:
+          $ref: '#/components/schemas/Scope'
+          description: With `insufficient-scope`, the scope the operation needs.
+        errors:
+          type: array
+          description: With `validation-failed`, one entry per invalid field.
+          items: { $ref: '#/components/schemas/FieldError' }
+      example:
+        type: https://api.tesseractpro.io/problems/validation-failed
+        title: The request is invalid
+        status: 422
+        detail: The drawing does not match its tool.
+        instance: /v1/layouts/3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f/drawings
+        code: validation-failed
+        request_id: req_01JFX3K9W8Y7Z6
+        errors:
+          - { field: points, message: 'the tool takes 2 points, got 3' }
+
+    ProblemCode:
+      type: string
+      description: Stable error code. New codes may be added within v1.
+      enum:
+        - invalid-request
+        - unauthenticated
+        - invalid-api-key
+        - api-key-expired
+        - plan-required
+        - insufficient-scope
+        - api-key-blocked
+        - api-access-suspended
+        - account-blocked
+        - not-found
+        - trades-not-recorded
+        - idempotency-in-progress
+        - precondition-failed
+        - validation-failed
+        - unsupported-timeframe
+        - idempotency-key-reused
+        - rate-limited
+        - internal
+        - unavailable
+
+    FieldError:
+      type: object
+      required: [field, message]
+      properties:
+        field:
+          type: string
+          description: JSON path of the field (`points`, `points[1].price`, `constants.width`).
+        message:
+          type: string
+
+    Scope:
+      type: string
+      enum: [market:read, layouts:read, layouts:write, drawings:read, drawings:write]
+
+    Timeframe:
+      type: string
+      description: Integer multiple and unit; see Conventions.
+      pattern: '^[1-9][0-9]{0,3}(s|m|h|D|W|M)$'
+      examples: [1m, 15m, 4h, 1D, 1W, 1M]
+
+    MarketId:
+      type: string
+      description: Market identifier.
+      pattern: '^[a-z0-9][a-z0-9._-]{0,21}$'
+      examples: [btcusdt, eurusd, btc.d]
+
+    ChartId:
+      type: string
+      minLength: 1
+      maxLength: 64
+      pattern: '^[A-Za-z0-9_-]+$'
+
+    AssetType:
+      type: string
+      description: Asset class. An open set; new values may appear within v1.
+      pattern: '^[a-z_]{1,32}$'
+      examples: [crypto, forex, index, future, metal]
+
+    Me:
+      type: object
+      required: [user_id, plan, key, rate_limits]
+      properties:
+        user_id: { type: string, format: uuid }
+        plan:
+          type: string
+          enum: [pro]
+        key: { $ref: '#/components/schemas/ApiKeyInfo' }
+        rate_limits: { $ref: '#/components/schemas/RateLimits' }
+
+    ApiKeyInfo:
+      type: object
+      required: [id, name, prefix, scopes, created_at, expires_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        prefix:
+          type: string
+          description: The first 12 characters of the key, as shown in Settings.
+          examples: [tpro_Xk3v9Qa]
+        scopes:
+          type: array
+          items: { $ref: '#/components/schemas/Scope' }
+        created_at: { type: string, format: date-time }
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+
+    RateLimits:
+      type: object
+      description: The budgets that apply to this key.
+      required: [reads_per_minute, writes_per_minute, realtime_tokens_per_minute, market_subscriptions, market_subscriptions_per_connection]
+      properties:
+        reads_per_minute:
+          type: integer
+          description: GET requests per minute, per key. All of the account's keys together get twice this.
+        writes_per_minute:
+          type: integer
+          description: POST, PATCH and DELETE requests per minute, per key. All of the account's keys together get twice this.
+        realtime_tokens_per_minute:
+          type: integer
+          description: Realtime token exchanges per minute, per key.
+        market_subscriptions:
+          type: integer
+          description: Concurrent market channel subscriptions of the account, all keys and connections together.
+        market_subscriptions_per_connection:
+          type: integer
+          description: Concurrent market channel subscriptions of one connection.
+
+    Market:
+      type: object
+      required: [id, name, symbol, currency, asset_type, precision, continuous, market_open, capabilities]
+      properties:
+        id: { $ref: '#/components/schemas/MarketId' }
+        name: { type: [string, 'null'], examples: [Bitcoin] }
+        symbol: { type: [string, 'null'], examples: [btcusdt] }
+        currency:
+          type: [string, 'null']
+          description: Quote currency.
+          examples: [usdt]
+        asset_type: { $ref: '#/components/schemas/AssetType' }
+        precision:
+          type: integer
+          description: Price decimals.
+        continuous:
+          type: boolean
+          description: Trades around the clock (no session calendar).
+        market_open:
+          type: boolean
+          description: In a trading session right now.
+        icon_url:
+          type: [string, 'null']
+          format: uri
+        lot_size:
+          type: [number, 'null']
+        min_quantity:
+          type: [number, 'null']
+        capabilities: { $ref: '#/components/schemas/MarketCapabilities' }
+
+    MarketCapabilities:
+      type: object
+      required: [trades]
+      properties:
+        trades:
+          type: boolean
+          description: Records individual trades (`GET /markets/{market}/trades`, the `api_trades` channel).
+
+    MarketPage:
+      type: object
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Market' }
+        next_cursor: { $ref: '#/components/schemas/NextCursor' }
+
+    NextCursor:
+      type: [string, 'null']
+      description: Pass as `cursor` for the next page; `null` on the last page.
+
+    Quote:
+      type: object
+      required: [market, price, change_24h_percent, time]
+      properties:
+        market: { $ref: '#/components/schemas/MarketId' }
+        price:
+          type: [number, 'null']
+          description: Last price; `null` before the first price.
+        change_24h_percent:
+          type: [number, 'null']
+          description: |
+            Change against 24 hours ago (continuous markets) or the previous
+            trading day's close (session markets), in percent.
+        time:
+          type: [integer, 'null']
+          format: int64
+          description: Time of the last price, epoch ms.
+
+    QuoteList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Quote' }
+
+    Candle:
+      type: object
+      required: [time, open, high, low, close, volume, closed]
+      properties:
+        time:
+          type: integer
+          format: int64
+          description: Bar open time, epoch ms.
+        open: { type: number }
+        high: { type: number }
+        low: { type: number }
+        close: { type: number }
+        volume:
+          type: number
+          description: Traded volume; 0 for markets that report none.
+        closed:
+          type: boolean
+          description: False for the bar still forming.
+
+    CandlePage:
+      type: object
+      required: [market, timeframe, data, next_cursor]
+      properties:
+        market: { $ref: '#/components/schemas/MarketId' }
+        timeframe: { $ref: '#/components/schemas/Timeframe' }
+        data:
+          type: array
+          description: Oldest first.
+          items: { $ref: '#/components/schemas/Candle' }
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+          description: Older bars; `null` when none remain in the range.
+
+    Trade:
+      type: object
+      required: [id, time, price, size, side]
+      properties:
+        id:
+          type: string
+          description: Trade key, unique and increasing per market. A string because it exceeds 2^53.
+          pattern: '^[0-9]+$'
+        time:
+          type: integer
+          format: int64
+          description: Execution time, epoch ms.
+        price: { type: number }
+        size: { type: number }
+        side:
+          type: string
+          description: The aggressor's side.
+          enum: [buy, sell]
+
+    TradePage:
+      type: object
+      required: [market, data, next_cursor]
+      properties:
+        market: { $ref: '#/components/schemas/MarketId' }
+        data:
+          type: array
+          description: Oldest first.
+          items: { $ref: '#/components/schemas/Trade' }
+        next_cursor: { $ref: '#/components/schemas/NextCursor' }
+
+    LayoutSummary:
+      type: object
+      required: [id, name, space_id, is_space_default, chart_count, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        space_id: { type: string, format: uuid }
+        is_space_default:
+          type: boolean
+          description: The default layout of its space, which space owners and admins edit.
+        chart_count: { type: integer, minimum: 1 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    LayoutPage:
+      type: object
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/LayoutSummary' }
+        next_cursor: { $ref: '#/components/schemas/NextCursor' }
+
+    Layout:
+      allOf:
+        - $ref: '#/components/schemas/LayoutSummary'
+        - type: object
+          required: [charts]
+          properties:
+            charts:
+              type: array
+              description: The layout's charts, tiled ones in reading order, then floating ones.
+              items: { $ref: '#/components/schemas/Chart' }
+
+    Chart:
+      type: object
+      required: [id, layout_id, market, timeframe, placement]
+      properties:
+        id: { $ref: '#/components/schemas/ChartId' }
+        layout_id: { type: string, format: uuid }
+        market:
+          oneOf:
+            - $ref: '#/components/schemas/MarketId'
+            - type: 'null'
+          description: |
+            The chart's own market; `null` when the chart follows the market
+            selected in the app, which is not stored with the layout.
+        timeframe:
+          oneOf:
+            - $ref: '#/components/schemas/Timeframe'
+            - type: 'null'
+          description: '`null` when the chart''s timeframe cannot be written in the public form (below one second).'
+        placement:
+          type: string
+          enum: [tiled, floating]
+
+    ChartUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        market: { $ref: '#/components/schemas/MarketId' }
+        timeframe: { $ref: '#/components/schemas/Timeframe' }
+
+    DrawingTool:
+      type: object
+      required: [id, name, category, point_count, built_in, constants]
+      properties:
+        id:
+          type: string
+          description: The tool id drawings name in `tool_id`.
+        name: { type: string, examples: [Fibonacci Retracement] }
+        category: { type: string }
+        point_count:
+          type: integer
+          minimum: 1
+          maximum: 32
+          description: Points every drawing of this tool has.
+        point_names:
+          type: array
+          items: { type: string }
+        built_in:
+          type: boolean
+          description: Ships with Tesseract Pro; otherwise a tscript drawing tool of the caller's.
+        constants:
+          type: array
+          description: The settings a drawing of this tool takes.
+          items: { $ref: '#/components/schemas/DrawingToolConstant' }
+
+    DrawingToolConstant:
+      type: object
+      required: [name, type, label, default]
+      properties:
+        name: { type: string }
+        type:
+          type: string
+          description: Value type. New types may be added within v1.
+          enum: [int, float, bool, color, string, select]
+        label: { type: string }
+        default:
+          description: Value a drawing gets when it leaves the constant out.
+          type: [integer, number, boolean, string]
+        min: { type: [number, 'null'] }
+        max: { type: [number, 'null'] }
+        options:
+          type: array
+          description: Allowed values of a `select`.
+          items: { type: string }
+
+    DrawingToolList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/DrawingTool' }
+
+    Point:
+      type: object
+      additionalProperties: false
+      required: [time, price]
+      properties:
+        time:
+          type: number
+          description: Epoch ms; fractions place a point between bars.
+        price: { type: number }
+
+    Drawing:
+      type: object
+      required: [id, layout_id, market, timeframe, tool_id, points, constants, hidden, global, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        layout_id: { type: string, format: uuid }
+        market: { $ref: '#/components/schemas/MarketId' }
+        timeframe:
+          oneOf:
+            - $ref: '#/components/schemas/Timeframe'
+            - type: 'null'
+          description: '`null` when the drawing was made on a timeframe the public form cannot write (below one second).'
+        tool_id: { type: string }
+        points:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items: { $ref: '#/components/schemas/Point' }
+        constants:
+          type: object
+          description: Every constant of the tool, set or default.
+          additionalProperties: true
+        hidden: { type: boolean }
+        global:
+          type: boolean
+          description: Shown on every timeframe of the market.
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    DrawingCreate:
+      type: object
+      additionalProperties: false
+      required: [market, timeframe, tool_id, points]
+      properties:
+        market: { $ref: '#/components/schemas/MarketId' }
+        timeframe: { $ref: '#/components/schemas/Timeframe' }
+        tool_id: { type: string, minLength: 1, maxLength: 128 }
+        points:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items: { $ref: '#/components/schemas/Point' }
+        constants:
+          type: object
+          additionalProperties: true
+        hidden: { type: boolean, default: false }
+        global: { type: boolean, default: false }
+
+    DrawingUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        points:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items: { $ref: '#/components/schemas/Point' }
+        constants:
+          type: object
+          additionalProperties: true
+        hidden: { type: boolean }
+        global: { type: boolean }
+
+    DrawingPage:
+      type: object
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Drawing' }
+        next_cursor: { $ref: '#/components/schemas/NextCursor' }
+
+    RealtimeToken:
+      type: object
+      required: [token, expires_at, websocket_url, channels]
+      properties:
+        token:
+          type: string
+          description: Connection token for the WebSocket.
+        expires_at:
+          type: string
+          format: date-time
+          description: Refresh before this time (15 minutes after issue).
+        websocket_url:
+          type: string
+          format: uri
+          examples: ['wss://api.tesseractpro.io/v1/realtime/websocket']
+        channels:
+          type: array
+          description: Channel patterns the connection may subscribe to, from the key's scopes.
+          items: { type: string }
+          examples:
+            - ['api_quotes:{market}', 'api_candles:{market}:{timeframe}', 'api_trades:{market}', 'api_layouts:3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f', 'api_drawings:3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f']

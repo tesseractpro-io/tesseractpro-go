@@ -1,0 +1,442 @@
+asyncapi: 3.0.0
+info:
+  title: Tesseract Pro Public Realtime API
+  version: 1.0.0-draft.1
+  description: |
+    Realtime channels of the Tesseract Pro public API, version 1. The REST
+    contract is `api/openapi/v1.yaml`; both share the schemas of the public
+    DTOs (`Quote`, `Candle`, `Trade`, `Layout`, `Chart`, `Drawing`), which
+    this document references from there. Design:
+    `docs/plans/2026-12-18-public-api.md`.
+
+    ## Connecting
+
+    1. `POST /v1/realtime/token` with the API key returns `token`,
+       `expires_at`, `websocket_url` and the channel patterns the key's
+       scopes allow.
+    2. Open `websocket_url` with a Centrifugo client (protocol v2, JSON) and
+       connect with `token`. The client libraries wrap this.
+    3. Subscribe to channels. A channel the key may not read is refused
+       (code 103, permission denied). A market subscription beyond the
+       account's or the connection's limit (`GET /v1/me`, `rate_limits`) is
+       refused with code 1429.
+    4. Before `expires_at`, get a new token from the same endpoint; the
+       Centrifugo client calls its token getter for this. A revoked, blocked
+       or expired key, a suspended account or a lapsed Pro plan gets no new
+       token, and its connections are closed (revocation and blocking at
+       once).
+
+    API connections receive only. They cannot publish, call RPC methods or
+    read presence.
+
+    ## Envelope
+
+    Every publication's data is an envelope `{"type", "v", "data"}`:
+    `type` names the event, `v` is the payload version (1 throughout v1),
+    `data` the payload. Clients must ignore event types they do not know.
+
+    ## Delivery
+
+    - Market channels (`api_quotes`, `api_candles`, `api_trades`) start with
+      the current state where there is one (the latest quote, the forming
+      candle) and then deliver changes. They keep no history; after a
+      reconnect a client reads what it missed over REST.
+    - Account channels (`api_layouts`, `api_drawings`) keep 10 minutes of
+      history (at most 100 publications). A client that reconnects within
+      that window recovers the missed publications in order; when the
+      Centrifugo client reports `recovered: false`, it re-reads the
+      resources over REST.
+    - Events of changes made in the app and through the API are the same;
+      `origin` tells them apart.
+  license:
+    name: Proprietary API; client libraries MIT
+    url: https://tesseractpro.io/terms
+defaultContentType: application/json
+
+servers:
+  production:
+    host: api.tesseractpro.io
+    pathname: /v1/realtime/websocket
+    protocol: wss
+    description: Production
+    security:
+      - $ref: '#/components/securitySchemes/connectionToken'
+
+channels:
+  quotes:
+    address: 'api_quotes:{market}'
+    title: Quotes of one market
+    description: |
+      The latest price and 24-hour change, at most 4 times a second while
+      the price moves. Scope `market:read`.
+    parameters:
+      market: { $ref: '#/components/parameters/market' }
+    messages:
+      quote: { $ref: '#/components/messages/quote' }
+
+  candles:
+    address: 'api_candles:{market}:{timeframe}'
+    title: Candles of one market on one timeframe
+    description: |
+      The forming candle, at most 4 times a second while it changes; the
+      first publication after subscribing is the current forming candle.
+      When a bar closes, its final values arrive with `closed: true`, then
+      the next bar starts. Bars are the ones `GET /markets/{market}/candles`
+      returns and the charts show. Scope `market:read`.
+    parameters:
+      market: { $ref: '#/components/parameters/market' }
+      timeframe: { $ref: '#/components/parameters/timeframe' }
+    messages:
+      candle: { $ref: '#/components/messages/candle' }
+
+  trades:
+    address: 'api_trades:{market}'
+    title: Trades of one market
+    description: |
+      Batches of executed trades, in key order, for markets whose
+      `capabilities.trades` is true; other markets refuse the subscription.
+      Gaps are detectable from the `id` sequence and fillable from
+      `GET /markets/{market}/trades`. Scope `market:read`.
+    parameters:
+      market: { $ref: '#/components/parameters/market' }
+    messages:
+      trades: { $ref: '#/components/messages/trades' }
+
+  layouts:
+    address: 'api_layouts:{user_id}'
+    title: Layout events of the key's owner
+    description: |
+      Layouts created, changed or deleted, in the app or through the API.
+      `layout.updated` is sent only when something the API shows changed
+      (name, the set of charts, a chart's market, timeframe or placement),
+      not for view changes such as scrolling or zooming. Only the key's own
+      user id is accepted. Scope `layouts:read`.
+    parameters:
+      user_id: { $ref: '#/components/parameters/user_id' }
+    messages:
+      layoutCreated: { $ref: '#/components/messages/layoutCreated' }
+      layoutUpdated: { $ref: '#/components/messages/layoutUpdated' }
+      layoutDeleted: { $ref: '#/components/messages/layoutDeleted' }
+
+  drawings:
+    address: 'api_drawings:{user_id}'
+    title: Drawing events of the key's owner
+    description: |
+      Drawings created, changed or deleted on any of the owner's layouts,
+      in the app or through the API. Dragging in the app sends one
+      `drawing.updated` when the drag ends, not while it moves. Only the
+      key's own user id is accepted. Scope `drawings:read`.
+    parameters:
+      user_id: { $ref: '#/components/parameters/user_id' }
+    messages:
+      drawingCreated: { $ref: '#/components/messages/drawingCreated' }
+      drawingUpdated: { $ref: '#/components/messages/drawingUpdated' }
+      drawingDeleted: { $ref: '#/components/messages/drawingDeleted' }
+      drawingsCleared: { $ref: '#/components/messages/drawingsCleared' }
+
+operations:
+  receiveQuotes:
+    action: receive
+    x-scope: market:read
+    channel: { $ref: '#/channels/quotes' }
+    summary: Receive quotes of a market.
+    messages:
+      - $ref: '#/channels/quotes/messages/quote'
+  receiveCandles:
+    action: receive
+    x-scope: market:read
+    channel: { $ref: '#/channels/candles' }
+    summary: Receive the forming and closing candles of a market and timeframe.
+    messages:
+      - $ref: '#/channels/candles/messages/candle'
+  receiveTrades:
+    action: receive
+    x-scope: market:read
+    channel: { $ref: '#/channels/trades' }
+    summary: Receive trade batches of a market.
+    messages:
+      - $ref: '#/channels/trades/messages/trades'
+  receiveLayoutEvents:
+    action: receive
+    x-scope: layouts:read
+    channel: { $ref: '#/channels/layouts' }
+    summary: Receive layout changes.
+    messages:
+      - $ref: '#/channels/layouts/messages/layoutCreated'
+      - $ref: '#/channels/layouts/messages/layoutUpdated'
+      - $ref: '#/channels/layouts/messages/layoutDeleted'
+  receiveDrawingEvents:
+    action: receive
+    x-scope: drawings:read
+    channel: { $ref: '#/channels/drawings' }
+    summary: Receive drawing changes.
+    messages:
+      - $ref: '#/channels/drawings/messages/drawingCreated'
+      - $ref: '#/channels/drawings/messages/drawingUpdated'
+      - $ref: '#/channels/drawings/messages/drawingDeleted'
+      - $ref: '#/channels/drawings/messages/drawingsCleared'
+
+components:
+  securitySchemes:
+    connectionToken:
+      type: httpApiKey
+      name: token
+      in: query
+      description: |
+        The `token` from `POST /v1/realtime/token`, sent in the Centrifugo
+        connect command (not as an HTTP parameter). Valid for 15 minutes;
+        refresh through the same endpoint.
+
+  parameters:
+    market:
+      description: Market identifier, as listed by `GET /v1/markets`.
+      examples: [btcusdt, eurusd]
+    timeframe:
+      description: Timeframe in the public form (`1m`, `4h`, `1D`); see the OpenAPI document.
+      examples: [1m, 4h, 1D]
+    user_id:
+      description: The user id of the key's owner (`GET /v1/me`).
+
+  messages:
+    quote:
+      name: quote
+      title: Quote
+      payload:
+        $ref: '#/components/schemas/QuoteEnvelope'
+      examples:
+        - payload:
+            type: quote
+            v: 1
+            data: { market: btcusdt, price: 101873.5, change_24h_percent: 1.92, time: 1766059200123 }
+    candle:
+      name: candle
+      title: Candle
+      payload:
+        $ref: '#/components/schemas/CandleEnvelope'
+      examples:
+        - payload:
+            type: candle
+            v: 1
+            data:
+              market: btcusdt
+              timeframe: 1h
+              candle: { time: 1766055600000, open: 101500, high: 101950, low: 101420.5, close: 101873.5, volume: 812.4, closed: false }
+    trades:
+      name: trades
+      title: Trade batch
+      payload:
+        $ref: '#/components/schemas/TradesEnvelope'
+      examples:
+        - payload:
+            type: trades
+            v: 1
+            data:
+              market: btcusdt
+              trades:
+                - { id: '5214900311', time: 1766059200101, price: 101873.5, size: 0.012, side: buy }
+    layoutCreated:
+      name: layout.created
+      title: Layout created
+      payload:
+        $ref: '#/components/schemas/LayoutEnvelope'
+    layoutUpdated:
+      name: layout.updated
+      title: Layout changed
+      payload:
+        $ref: '#/components/schemas/LayoutEnvelope'
+    layoutDeleted:
+      name: layout.deleted
+      title: Layout deleted
+      payload:
+        $ref: '#/components/schemas/LayoutDeletedEnvelope'
+    drawingCreated:
+      name: drawing.created
+      title: Drawing created
+      payload:
+        $ref: '#/components/schemas/DrawingEnvelope'
+    drawingUpdated:
+      name: drawing.updated
+      title: Drawing changed
+      payload:
+        $ref: '#/components/schemas/DrawingEnvelope'
+      examples:
+        - payload:
+            type: drawing.updated
+            v: 1
+            data:
+              origin: { source: api, key_id: 9b1f7e0a-4c2d-4e8f-a1b3-c5d7e9f1a2b4 }
+              occurred_at: '2026-12-18T10:15:02.418Z'
+              drawing:
+                id: 0c4d2a1b-6e8f-4a0b-9c1d-2e3f4a5b6c7d
+                layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f
+                market: btcusdt
+                timeframe: 1h
+                tool_id: 7f0c6a52-2b8e-4c41-9a51-0d2f3c8e9b10
+                points:
+                  - { time: 1765958400000, price: 101000 }
+                  - { time: 1766044800000, price: 104200 }
+                constants: { color: '#2962ff', width: 2 }
+                hidden: false
+                global: false
+                created_at: '2026-12-18T10:14:40.002Z'
+                updated_at: '2026-12-18T10:15:02.418Z'
+    drawingDeleted:
+      name: drawing.deleted
+      title: Drawing deleted
+      payload:
+        $ref: '#/components/schemas/DrawingDeletedEnvelope'
+    drawingsCleared:
+      name: drawings.cleared
+      title: All drawings of a chart deleted
+      payload:
+        $ref: '#/components/schemas/DrawingsClearedEnvelope'
+
+  schemas:
+    Version:
+      type: integer
+      const: 1
+      description: Payload version.
+
+    Origin:
+      type: object
+      required: [source, key_id]
+      properties:
+        source:
+          type: string
+          enum: [app, api]
+          description: Where the change was made. New values may appear within v1.
+        key_id:
+          type: [string, 'null']
+          format: uuid
+          description: The API key that made the change; `null` for the app.
+
+    AccountEventBase:
+      type: object
+      required: [origin, occurred_at]
+      properties:
+        origin: { $ref: '#/components/schemas/Origin' }
+        occurred_at: { type: string, format: date-time }
+
+    QuoteEnvelope:
+      type: object
+      required: [type, v, data]
+      properties:
+        type: { type: string, const: quote }
+        v: { $ref: '#/components/schemas/Version' }
+        data: { $ref: '../openapi/v1.yaml#/components/schemas/Quote' }
+
+    CandleEnvelope:
+      type: object
+      required: [type, v, data]
+      properties:
+        type: { type: string, const: candle }
+        v: { $ref: '#/components/schemas/Version' }
+        data:
+          type: object
+          required: [market, timeframe, candle]
+          properties:
+            market: { $ref: '../openapi/v1.yaml#/components/schemas/MarketId' }
+            timeframe: { $ref: '../openapi/v1.yaml#/components/schemas/Timeframe' }
+            candle: { $ref: '../openapi/v1.yaml#/components/schemas/Candle' }
+
+    TradesEnvelope:
+      type: object
+      required: [type, v, data]
+      properties:
+        type: { type: string, const: trades }
+        v: { $ref: '#/components/schemas/Version' }
+        data:
+          type: object
+          required: [market, trades]
+          properties:
+            market: { $ref: '../openapi/v1.yaml#/components/schemas/MarketId' }
+            trades:
+              type: array
+              minItems: 1
+              items: { $ref: '../openapi/v1.yaml#/components/schemas/Trade' }
+
+    LayoutEnvelope:
+      type: object
+      required: [type, v, data]
+      properties:
+        type:
+          type: string
+          enum: [layout.created, layout.updated]
+        v: { $ref: '#/components/schemas/Version' }
+        data:
+          allOf:
+            - $ref: '#/components/schemas/AccountEventBase'
+            - type: object
+              required: [layout]
+              properties:
+                layout: { $ref: '../openapi/v1.yaml#/components/schemas/Layout' }
+
+    LayoutDeletedEnvelope:
+      type: object
+      required: [type, v, data]
+      properties:
+        type: { type: string, const: layout.deleted }
+        v: { $ref: '#/components/schemas/Version' }
+        data:
+          allOf:
+            - $ref: '#/components/schemas/AccountEventBase'
+            - type: object
+              required: [layout_id]
+              properties:
+                layout_id: { type: string, format: uuid }
+
+    DrawingEnvelope:
+      type: object
+      required: [type, v, data]
+      properties:
+        type:
+          type: string
+          enum: [drawing.created, drawing.updated]
+        v: { $ref: '#/components/schemas/Version' }
+        data:
+          allOf:
+            - $ref: '#/components/schemas/AccountEventBase'
+            - type: object
+              required: [drawing]
+              properties:
+                drawing: { $ref: '../openapi/v1.yaml#/components/schemas/Drawing' }
+
+    DrawingDeletedEnvelope:
+      type: object
+      required: [type, v, data]
+      properties:
+        type: { type: string, const: drawing.deleted }
+        v: { $ref: '#/components/schemas/Version' }
+        data:
+          allOf:
+            - $ref: '#/components/schemas/AccountEventBase'
+            - type: object
+              required: [drawing_id, layout_id, market, timeframe]
+              properties:
+                drawing_id: { type: string, format: uuid }
+                layout_id: { type: string, format: uuid }
+                market: { $ref: '../openapi/v1.yaml#/components/schemas/MarketId' }
+                timeframe:
+                  oneOf:
+                    - $ref: '../openapi/v1.yaml#/components/schemas/Timeframe'
+                    - type: 'null'
+
+    DrawingsClearedEnvelope:
+      type: object
+      required: [type, v, data]
+      properties:
+        type: { type: string, const: drawings.cleared }
+        v: { $ref: '#/components/schemas/Version' }
+        data:
+          allOf:
+            - $ref: '#/components/schemas/AccountEventBase'
+            - type: object
+              required: [layout_id, market, timeframe, deleted_count]
+              properties:
+                layout_id: { type: string, format: uuid }
+                market: { $ref: '../openapi/v1.yaml#/components/schemas/MarketId' }
+                timeframe:
+                  oneOf:
+                    - $ref: '../openapi/v1.yaml#/components/schemas/Timeframe'
+                    - type: 'null'
+                deleted_count: { type: integer, minimum: 0 }
