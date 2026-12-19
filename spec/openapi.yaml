@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tesseract Pro Public API
-  version: 1.0.0-draft.1
+  version: 1.0.0-draft.2
   summary: Market data, layouts, charts and drawings for Tesseract Pro accounts on the Pro plan.
   description: |
     The public REST API of Tesseract Pro, version 1. The official
@@ -18,7 +18,10 @@ info:
 
     A key belongs to one user and acts as that user, limited to the scopes it
     was created with. Keys work only while the account is on the Pro plan.
-    Keys are secrets: use them from a server, never from a web page.
+    Keys are secrets: use them from a server, never from a web page. A key
+    sent by a browser (a request with `Origin` or `Sec-Fetch-Site`) is
+    refused with `401` (`unauthenticated`), and responses to keys carry no
+    CORS headers.
 
     ## Scopes
 
@@ -64,7 +67,12 @@ info:
     response carries `RateLimit-Limit`, `RateLimit-Remaining` and
     `RateLimit-Reset` for the bucket the request used; a `429` adds
     `Retry-After`. Default budgets per minute: 600 reads, 120 writes, 20
-    realtime token exchanges.
+    realtime token exchanges per key; twice that per user. A key may spend
+    up to 100 reads, 20 writes or 20 token exchanges at once; the budget
+    refills evenly over the minute. A key that hits its limit more than 600
+    times in 10 minutes is blocked for 15 minutes (`api-key-blocked`).
+    After 20 requests with keys that are not valid within a minute, an
+    address gets `429` for 10 minutes.
 
     ## Writes
 
@@ -606,7 +614,7 @@ paths:
               points:
                 - { time: 1765958400000, price: 101250.5 }
                 - { time: 1766044800000, price: 103900 }
-              constants: { color: '#2962ff', width: 2 }
+              constants: { lineColor: '#2962ff', lineStyle: dashed }
       responses:
         '201':
           description: The new drawing.
@@ -895,17 +903,17 @@ components:
       value:
         data:
           - id: 7f0c6a52-2b8e-4c41-9a51-0d2f3c8e9b10
-            name: Trend Line
+            name: Ray
             category: Lines
             point_count: 2
-            point_names: [Start, End]
+            point_names: [p1, p2]
             built_in: true
             constants:
-              - { name: color, type: color, label: Color, default: '#2962ff' }
-              - { name: width, type: int, label: Width, default: 1, min: 1, max: 10 }
-              - { name: style, type: select, label: Style, default: solid, options: [solid, dashed, dotted] }
+              - { name: lineColor, type: color, label: Color, default: '~muted' }
+              - { name: lineStyle, type: select, label: Style, default: solid, options: [solid, dashed, dotted] }
+              - { name: extendMode, type: select, label: Extend, default: right, options: [left, none, right, both] }
     Drawing:
-      summary: A trend line
+      summary: A ray between two lows
       value:
         id: 0c4d2a1b-6e8f-4a0b-9c1d-2e3f4a5b6c7d
         layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f
@@ -915,7 +923,7 @@ components:
         points:
           - { time: 1765958400000, price: 101250.5 }
           - { time: 1766044800000, price: 103900 }
-        constants: { color: '#2962ff', width: 2, style: solid }
+        constants: { lineColor: '#2962ff', lineStyle: dashed, extendMode: right }
         hidden: false
         global: false
         created_at: '2026-12-18T10:14:40.002Z'
@@ -932,7 +940,7 @@ components:
             points:
               - { time: 1765958400000, price: 101250.5 }
               - { time: 1766044800000, price: 103900 }
-            constants: { color: '#2962ff', width: 2, style: solid }
+            constants: { lineColor: '#2962ff', lineStyle: dashed, extendMode: right }
             hidden: false
             global: false
             created_at: '2026-12-18T10:14:40.002Z'
@@ -1003,27 +1011,34 @@ components:
   headers:
     Request-Id:
       description: Identifies the request in logs and support.
+      required: true
       schema: { type: string }
     ETag:
       description: Version of the resource, for `If-Match`.
+      required: true
       schema: { type: string }
     Location:
       description: URL of the created resource.
+      required: true
       schema: { type: string, format: uri-reference }
     Idempotent-Replayed:
       description: Present and `true` when the response replays an earlier request with the same `Idempotency-Key`.
       schema: { type: string, enum: ['true'] }
     RateLimit-Limit:
       description: Requests the bucket allows per window.
+      required: true
       schema: { type: integer }
     RateLimit-Remaining:
       description: Requests left in the current window.
+      required: true
       schema: { type: integer }
     RateLimit-Reset:
       description: Seconds until the bucket is full again.
+      required: true
       schema: { type: integer }
     Retry-After:
       description: Seconds to wait before retrying.
+      required: true
       schema: { type: integer }
 
   responses:
@@ -1037,8 +1052,8 @@ components:
     Unauthenticated:
       description: |
         No key, or a key that does not authenticate. Codes: `unauthenticated`
-        (no or malformed `Authorization`), `invalid-api-key` (unknown or
-        revoked), `api-key-expired`.
+        (no or malformed `Authorization`, or a key sent by a browser),
+        `invalid-api-key` (unknown or revoked), `api-key-expired`.
       headers:
         Request-Id: { $ref: '#/components/headers/Request-Id' }
       content:
@@ -1055,8 +1070,10 @@ components:
       description: |
         The key may not do this. Codes: `insufficient-scope` (the problem's
         `scope` names the missing scope), `api-key-blocked` (blocked by
-        Tesseract Pro), `api-access-suspended` (the account's API access is
-        suspended), `account-blocked`.
+        Tesseract Pro, or for 15 minutes after hitting the rate limit too
+        often), `api-access-suspended` (the account's API access is
+        suspended), `account-blocked`. A block's reason is in `detail`, its
+        end in `blocked_until`.
       headers:
         Request-Id: { $ref: '#/components/headers/Request-Id' }
       content:
@@ -1158,6 +1175,12 @@ components:
           type: array
           description: With `validation-failed`, one entry per invalid field.
           items: { $ref: '#/components/schemas/FieldError' }
+        blocked_until:
+          type: string
+          format: date-time
+          description: |
+            With `api-key-blocked` or `api-access-suspended`, when the block
+            ends on its own; absent when it lasts until Tesseract Pro lifts it.
       example:
         type: https://api.tesseractpro.io/problems/validation-failed
         title: The request is invalid
