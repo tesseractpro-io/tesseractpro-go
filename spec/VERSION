@@ -1,4 +1,4 @@
-openapi: 1.0.0-draft.4
-asyncapi: 1.0.0-draft.4
-source: tesseractpro-io/tesseractpro@6da78fd50167b91bc4aab7fa28c766cc6d6628a1 (api/openapi/v1.yaml, api/asyncapi/v1.yaml)
+openapi: 1.0.0-draft.5
+asyncapi: 1.0.0-draft.5
+source: tesseractpro-io/tesseractpro@c3757b2fd6f1b689159c00a2f974878a92340b06 (api/openapi/v1.yaml, api/asyncapi/v1.yaml)
 transformation: servers entries other than production removed

@@ -16,7 +16,7 @@ account and trading events over WebSocket.
 > app or a repository. Keys are created in Tesseract Pro under **Settings → API keys** and work
 > while the account is on the Pro plan.
 
-**Status**: 0.x, built against version `1.0.0-draft.4` of the API contract (`spec/VERSION`).
+**Status**: 0.x, built against version `1.0.0-draft.5` of the API contract (`spec/VERSION`).
 Requires Go 1.23 or later.
 
 ## Install
@@ -321,9 +321,6 @@ _, err = rt.Drawings(ctx, tesseractpro.Handlers[tesseractpro.DrawingEvent]{
   `OnResync` is called. Trading channels also call `OnResync` once first subscribed: read the
   accounts, balances, positions, open orders or fills you track over REST there, so the events
   from then on apply to them.
-- The four trading channels are in the contract but not served yet (marked `x-unreleased` in
-  `spec/asyncapi.yaml`): until they are, subscribing fails with realtime error 102 (unknown
-  channel). Paper trading over REST works.
 - Event types this version does not know are skipped.
 - Handlers run one at a time on the connection's goroutine; keep them short.
 - `rt.Done()` is closed when the connection ends for good; `rt.Err()` says why, for example an

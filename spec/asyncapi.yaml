@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Tesseract Pro Public Realtime API
-  version: 1.0.0-draft.4
+  version: 1.0.0-draft.5
   description: |
     Realtime channels of the Tesseract Pro public API, version 1. The REST
     API is specified in the companion OpenAPI document, served next to this
@@ -53,8 +53,7 @@ info:
     - Trading channels (`api_orders`, `api_fills`, `api_positions`,
       `api_trading_accounts`) keep no history either: after every subscribe
       and resubscribe a client re-reads the accounts, balances, positions,
-      open orders and fills over REST. Channels marked unreleased are not
-      served yet.
+      open orders and fills over REST.
   license:
     name: Proprietary API; client libraries MIT
     url: https://tesseractpro.io/terms
@@ -244,7 +243,6 @@ operations:
   receiveOrderEvents:
     action: receive
     x-scope: trading:read
-    x-unreleased: true
     channel: { $ref: '#/channels/orders' }
     summary: Receive order changes.
     messages:
@@ -252,7 +250,6 @@ operations:
   receiveFills:
     action: receive
     x-scope: trading:read
-    x-unreleased: true
     channel: { $ref: '#/channels/fills' }
     summary: Receive fills.
     messages:
@@ -260,7 +257,6 @@ operations:
   receivePositionEvents:
     action: receive
     x-scope: trading:read
-    x-unreleased: true
     channel: { $ref: '#/channels/positions' }
     summary: Receive positions, closes and margin warnings.
     messages:
@@ -270,7 +266,6 @@ operations:
   receiveTradingAccountEvents:
     action: receive
     x-scope: trading:read
-    x-unreleased: true
     channel: { $ref: '#/channels/tradingAccounts' }
     summary: Receive balances and paper trading account changes.
     messages:
