@@ -33,7 +33,7 @@ const (
 	Version = "0.1.0" // x-release-please-version
 	// SpecVersion is the version of the API contract (spec/VERSION) this
 	// library is built from.
-	SpecVersion = "1.0.0-draft.5"
+	SpecVersion = "1.0.0-draft.8"
 
 	// DefaultBaseURL is the production endpoint of API version 1.
 	DefaultBaseURL = "https://api.tesseractpro.io/v1"

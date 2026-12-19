@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tesseract Pro Public API
-  version: 1.0.0-draft.5
+  version: 1.0.0-draft.8
   summary: Market data, layouts, charts and drawings for Tesseract Pro accounts on the Pro plan.
   description: |
     The public REST API of Tesseract Pro, version 1. The official
@@ -521,7 +521,7 @@ paths:
       summary: Tools that drawings can be made with
       description: |
         The drawing tools the caller can place: the built-in tools and the
-        tscript drawing tools the caller owns or uses. A tool fixes how many
+        TScript drawing tools the caller owns or uses. A tool fixes how many
         points a drawing has and which settings (`constants`) it takes; the
         app and the API validate drawings against the same definition.
       tags: [drawings]
@@ -1399,8 +1399,9 @@ paths:
       summary: Fills of a paper trading account
       description: |
         Every fill, newest first. With `realized=true` only the fills that
-        realized a profit or loss: the closing trades the trade journal
-        lists, one per close (a position closed in three parts has three).
+        reduced or closed a position: the closing trades the trade journal
+        lists, one per close (a position closed in three parts has three),
+        a close at the entry price included.
       tags: [trading]
       x-scope: trading:read
       security:
@@ -1413,7 +1414,7 @@ paths:
           schema: { $ref: '#/components/schemas/MarketId' }
         - name: realized
           in: query
-          description: Only fills with a realized profit or loss.
+          description: Only the fills that reduced or closed a position, whatever they realized.
           schema: { type: boolean, default: false }
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
@@ -2176,6 +2177,7 @@ components:
           type: integer
           minimum: 400
           maximum: 599
+          description: The HTTP status of the response.
         detail:
           type: string
           description: Explanation of this occurrence.
@@ -2185,6 +2187,7 @@ components:
         code: { $ref: '#/components/schemas/ProblemCode' }
         request_id:
           type: string
+          description: The request's id, also sent as the `Request-Id` header. Quote it to support.
         scope:
           $ref: '#/components/schemas/Scope'
           description: With `insufficient-scope`, the scope the operation needs.
@@ -2243,6 +2246,7 @@ components:
 
     FieldError:
       type: object
+      description: One invalid field of a request body.
       required: [field, message]
       properties:
         field:
@@ -2250,9 +2254,11 @@ components:
           description: JSON path of the field (`points`, `points[1].price`, `constants.width`).
         message:
           type: string
+          description: What is wrong with the field, in words for people.
 
     Scope:
       type: string
+      description: A permission of an API key. A write scope includes the read scope of the same things.
       enum: [market:read, layouts:read, layouts:write, drawings:read, drawings:write, trading:read, trading:write]
 
     Timeframe:
@@ -2269,6 +2275,7 @@ components:
 
     ChartId:
       type: string
+      description: A chart's id, unique within its layout.
       minLength: 1
       maxLength: 64
       pattern: '^[A-Za-z0-9_-]+$'
@@ -2281,32 +2288,52 @@ components:
 
     Me:
       type: object
+      description: The key in use, its owner and the rate limits that apply to it.
       required: [user_id, plan, key, rate_limits]
       properties:
-        user_id: { type: string, format: uuid }
+        user_id:
+          type: string
+          format: uuid
+          description: The id of the user who created the key; the key acts as this user. Account channels carry it.
         plan:
           type: string
           enum: [pro]
-        key: { $ref: '#/components/schemas/ApiKeyInfo' }
-        rate_limits: { $ref: '#/components/schemas/RateLimits' }
+          description: The owner's plan. Only the paid Pro plan has API access.
+        key:
+          $ref: '#/components/schemas/ApiKeyInfo'
+          description: The key that sent the request.
+        rate_limits:
+          $ref: '#/components/schemas/RateLimits'
+          description: The budgets in force for the key.
 
     ApiKeyInfo:
       type: object
+      description: An API key as Settings shows it; never the key itself.
       required: [id, name, prefix, scopes, created_at, expires_at]
       properties:
-        id: { type: string, format: uuid }
-        name: { type: string }
+        id:
+          type: string
+          format: uuid
+          description: The key's id. Realtime events of changes made with this key carry it as `origin.key_id`.
+        name:
+          type: string
+          description: The name the key was given when it was created.
         prefix:
           type: string
           description: The first 12 characters of the key, as shown in Settings.
           examples: [tpro_Xk3v9Qa]
         scopes:
           type: array
+          description: What the key may do.
           items: { $ref: '#/components/schemas/Scope' }
-        created_at: { type: string, format: date-time }
+        created_at:
+          type: string
+          format: date-time
+          description: When the key was created.
         expires_at:
           type: [string, 'null']
           format: date-time
+          description: When the key stops working; `null` for a key that does not expire.
 
     RateLimits:
       type: object
@@ -2337,19 +2364,26 @@ components:
 
     Market:
       type: object
+      description: A market whose prices the charts show.
       required: [id, name, symbol, currency, asset_type, precision, continuous, market_open, capabilities]
       properties:
         id: { $ref: '#/components/schemas/MarketId' }
-        name: { type: [string, 'null'], examples: [Bitcoin] }
-        symbol: { type: [string, 'null'], examples: [btcusdt] }
+        name:
+          type: [string, 'null']
+          description: The market's name as the app shows it.
+          examples: [Bitcoin]
+        symbol:
+          type: [string, 'null']
+          description: The symbol the market trades under at its source.
+          examples: [btcusdt]
         currency:
           type: [string, 'null']
-          description: Quote currency.
+          description: Quote currency, the currency prices are in (`usdt` for btcusdt).
           examples: [usdt]
         asset_type: { $ref: '#/components/schemas/AssetType' }
         precision:
           type: integer
-          description: Price decimals.
+          description: The number of decimals the app shows the market's prices with.
         continuous:
           type: boolean
           description: Trades around the clock (no session calendar).
@@ -2359,14 +2393,20 @@ components:
         icon_url:
           type: [string, 'null']
           format: uri
+          description: The market's icon; `null` when it has none.
         lot_size:
           type: [number, 'null']
+          description: The step a traded quantity moves in, in units of the base asset (bitcoin for btcusdt); `null` when unknown.
         min_quantity:
           type: [number, 'null']
-        capabilities: { $ref: '#/components/schemas/MarketCapabilities' }
+          description: The smallest tradable quantity, in units of the base asset; `null` when unknown.
+        capabilities:
+          $ref: '#/components/schemas/MarketCapabilities'
+          description: What the API offers for this market.
 
     MarketCapabilities:
       type: object
+      description: What the API offers for a market beyond quotes and candles.
       required: [trades]
       properties:
         trades:
@@ -2375,10 +2415,12 @@ components:
 
     MarketPage:
       type: object
+      description: A page of markets, ordered by identifier.
       required: [data, next_cursor]
       properties:
         data:
           type: array
+          description: The markets of this page.
           items: { $ref: '#/components/schemas/Market' }
         next_cursor: { $ref: '#/components/schemas/NextCursor' }
 
@@ -2388,12 +2430,13 @@ components:
 
     Quote:
       type: object
+      description: The latest price of a market and its change over the last day.
       required: [market, price, change_24h_percent, time]
       properties:
         market: { $ref: '#/components/schemas/MarketId' }
         price:
           type: [number, 'null']
-          description: Last price; `null` before the first price.
+          description: Last price, in the market's quote currency (`currency` of the market); `null` before the first price.
         change_24h_percent:
           type: [number, 'null']
           description: |
@@ -2406,24 +2449,35 @@ components:
 
     QuoteList:
       type: object
+      description: The quotes of the markets asked for, in the order asked.
       required: [data]
       properties:
         data:
           type: array
+          description: One quote per market asked for.
           items: { $ref: '#/components/schemas/Quote' }
 
     Candle:
       type: object
+      description: One bar of a market on one timeframe. Prices are in the market's quote currency.
       required: [time, open, high, low, close, volume, closed]
       properties:
         time:
           type: integer
           format: int64
           description: Bar open time, epoch ms.
-        open: { type: number }
-        high: { type: number }
-        low: { type: number }
-        close: { type: number }
+        open:
+          type: number
+          description: The first price of the bar.
+        high:
+          type: number
+          description: The highest price of the bar.
+        low:
+          type: number
+          description: The lowest price of the bar.
+        close:
+          type: number
+          description: The last price of the bar; the latest price while the bar is forming.
         volume:
           type: number
           description: Traded volume; 0 for markets that report none.
@@ -2433,6 +2487,7 @@ components:
 
     CandlePage:
       type: object
+      description: A page of candles of one market and timeframe. Pages walk back in time.
       required: [market, timeframe, data, next_cursor]
       properties:
         market: { $ref: '#/components/schemas/MarketId' }
@@ -2447,6 +2502,7 @@ components:
 
     Trade:
       type: object
+      description: One executed trade of a market that records trades.
       required: [id, time, price, size, side]
       properties:
         id:
@@ -2457,8 +2513,12 @@ components:
           type: integer
           format: int64
           description: Execution time, epoch ms.
-        price: { type: number }
-        size: { type: number }
+        price:
+          type: number
+          description: The price the trade executed at, in the market's quote currency (`currency` of the market; USDT for btcusdt).
+        size:
+          type: number
+          description: The quantity traded, in units of the base asset (bitcoin for btcusdt).
         side:
           type: string
           description: The aggressor's side.
@@ -2466,6 +2526,7 @@ components:
 
     TradePage:
       type: object
+      description: A page of trades of one market, oldest first.
       required: [market, data, next_cursor]
       properties:
         market: { $ref: '#/components/schemas/MarketId' }
@@ -2477,28 +2538,49 @@ components:
 
     LayoutSummary:
       type: object
+      description: A layout without its charts, as lists show it.
       required: [id, name, space_id, is_space_default, chart_count, created_at, updated_at]
       properties:
-        id: { type: string, format: uuid }
-        name: { type: string }
-        space_id: { type: string, format: uuid }
+        id:
+          type: string
+          format: uuid
+          description: The layout's id.
+        name:
+          type: string
+          description: The layout's name as the app shows it.
+        space_id:
+          type: string
+          format: uuid
+          description: The space the layout belongs to.
         is_space_default:
           type: boolean
           description: The default layout of its space, which space owners and admins edit.
-        chart_count: { type: integer, minimum: 1 }
-        created_at: { type: string, format: date-time }
-        updated_at: { type: string, format: date-time }
+        chart_count:
+          type: integer
+          minimum: 1
+          description: How many charts the layout has.
+        created_at:
+          type: string
+          format: date-time
+          description: When the layout was created.
+        updated_at:
+          type: string
+          format: date-time
+          description: When the layout last changed.
 
     LayoutPage:
       type: object
+      description: A page of layouts, last changed first.
       required: [data, next_cursor]
       properties:
         data:
           type: array
+          description: The layouts of this page.
           items: { $ref: '#/components/schemas/LayoutSummary' }
         next_cursor: { $ref: '#/components/schemas/NextCursor' }
 
     Layout:
+      description: A layout with its charts.
       allOf:
         - $ref: '#/components/schemas/LayoutSummary'
         - type: object
@@ -2511,10 +2593,14 @@ components:
 
     Chart:
       type: object
+      description: A chart of a layout.
       required: [id, layout_id, market, timeframe, placement]
       properties:
         id: { $ref: '#/components/schemas/ChartId' }
-        layout_id: { type: string, format: uuid }
+        layout_id:
+          type: string
+          format: uuid
+          description: The layout the chart belongs to.
         market:
           oneOf:
             - $ref: '#/components/schemas/MarketId'
@@ -2530,24 +2616,36 @@ components:
         placement:
           type: string
           enum: [tiled, floating]
+          description: Whether the chart sits in the layout's grid or floats over it.
 
     ChartUpdate:
       type: object
+      description: The changes to a chart; at least one field.
       additionalProperties: false
       minProperties: 1
       properties:
-        market: { $ref: '#/components/schemas/MarketId' }
-        timeframe: { $ref: '#/components/schemas/Timeframe' }
+        market:
+          $ref: '#/components/schemas/MarketId'
+          description: The market the chart shows from now on.
+        timeframe:
+          $ref: '#/components/schemas/Timeframe'
+          description: The timeframe the chart shows from now on.
 
     DrawingTool:
       type: object
+      description: A tool drawings are made with.
       required: [id, name, category, point_count, built_in, constants]
       properties:
         id:
           type: string
           description: The tool id drawings name in `tool_id`.
-        name: { type: string, examples: [Fibonacci Retracement] }
-        category: { type: string }
+        name:
+          type: string
+          description: The tool's name as the app's tool menu shows it.
+          examples: [Fibonacci Retracement]
+        category:
+          type: string
+          description: The group of the tool menu the tool is in.
         point_count:
           type: integer
           minimum: 1
@@ -2555,10 +2653,11 @@ components:
           description: Points every drawing of this tool has.
         point_names:
           type: array
+          description: Names of the points, in order; absent when the tool does not name them.
           items: { type: string }
         built_in:
           type: boolean
-          description: Ships with Tesseract Pro; otherwise a tscript drawing tool of the caller's.
+          description: Ships with Tesseract Pro; otherwise a TScript drawing tool of the caller's.
         constants:
           type: array
           description: The settings a drawing of this tool takes.
@@ -2566,19 +2665,28 @@ components:
 
     DrawingToolConstant:
       type: object
+      description: A setting of a drawing tool.
       required: [name, type, label, default]
       properties:
-        name: { type: string }
+        name:
+          type: string
+          description: The key of the setting in a drawing's `constants`.
         type:
           type: string
           description: Value type. New types may be added within v1.
           enum: [int, float, bool, color, string, select]
-        label: { type: string }
+        label:
+          type: string
+          description: The setting's name as the app shows it.
         default:
           description: Value a drawing gets when it leaves the constant out.
           type: [integer, number, boolean, string]
-        min: { type: [number, 'null'] }
-        max: { type: [number, 'null'] }
+        min:
+          type: [number, 'null']
+          description: The lowest value of an `int` or `float`; `null` or absent for no bound.
+        max:
+          type: [number, 'null']
+          description: The highest value of an `int` or `float`; `null` or absent for no bound.
         options:
           type: array
           description: Allowed values of a `select`.
@@ -2586,37 +2694,52 @@ components:
 
     DrawingToolList:
       type: object
+      description: The drawing tools the key's owner may draw with.
       required: [data]
       properties:
         data:
           type: array
+          description: The built-in tools, then the owner's TScript drawing tools.
           items: { $ref: '#/components/schemas/DrawingTool' }
 
     Point:
       type: object
+      description: A point of a drawing on the chart.
       additionalProperties: false
       required: [time, price]
       properties:
         time:
           type: number
           description: Epoch ms; fractions place a point between bars.
-        price: { type: number }
+        price:
+          type: number
+          description: The price the point sits at, in the market's quote currency.
 
     Drawing:
       type: object
+      description: A drawing on a layout's charts of one market.
       required: [id, layout_id, market, timeframe, tool_id, points, constants, hidden, global, created_at, updated_at]
       properties:
-        id: { type: string, format: uuid }
-        layout_id: { type: string, format: uuid }
+        id:
+          type: string
+          format: uuid
+          description: The drawing's id.
+        layout_id:
+          type: string
+          format: uuid
+          description: The layout the drawing is on.
         market: { $ref: '#/components/schemas/MarketId' }
         timeframe:
           oneOf:
             - $ref: '#/components/schemas/Timeframe'
             - type: 'null'
           description: '`null` when the drawing was made on a timeframe the public form cannot write (below one second).'
-        tool_id: { type: string }
+        tool_id:
+          type: string
+          description: The tool the drawing was made with (`id` of a drawing tool).
         points:
           type: array
+          description: The drawing's points, as many as its tool's `point_count`.
           minItems: 1
           maxItems: 32
           items: { $ref: '#/components/schemas/Point' }
@@ -2624,59 +2747,94 @@ components:
           type: object
           description: Every constant of the tool, set or default.
           additionalProperties: true
-        hidden: { type: boolean }
+        hidden:
+          type: boolean
+          description: Hidden in the app; it keeps its place and can be shown again.
         global:
           type: boolean
           description: Shown on every timeframe of the market.
-        created_at: { type: string, format: date-time }
-        updated_at: { type: string, format: date-time }
+        created_at:
+          type: string
+          format: date-time
+          description: When the drawing was made.
+        updated_at:
+          type: string
+          format: date-time
+          description: When the drawing last changed.
 
     DrawingCreate:
       type: object
+      description: A new drawing.
       additionalProperties: false
       required: [market, timeframe, tool_id, points]
       properties:
-        market: { $ref: '#/components/schemas/MarketId' }
-        timeframe: { $ref: '#/components/schemas/Timeframe' }
-        tool_id: { type: string, minLength: 1, maxLength: 128 }
+        market:
+          $ref: '#/components/schemas/MarketId'
+          description: The market to draw on.
+        timeframe:
+          $ref: '#/components/schemas/Timeframe'
+          description: The timeframe to draw on.
+        tool_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: The tool to draw with (`id` of a drawing tool).
         points:
           type: array
+          description: Exactly the tool's `point_count` points.
           minItems: 1
           maxItems: 32
           items: { $ref: '#/components/schemas/Point' }
         constants:
           type: object
+          description: Settings of the tool, by name; the ones left out take the tool's defaults.
           additionalProperties: true
-        hidden: { type: boolean, default: false }
-        global: { type: boolean, default: false }
+        hidden:
+          type: boolean
+          default: false
+          description: Hide the drawing in the app.
+        global:
+          type: boolean
+          default: false
+          description: Show the drawing on every timeframe of the market.
 
     DrawingUpdate:
       type: object
+      description: The changes to a drawing; at least one field.
       additionalProperties: false
       minProperties: 1
       properties:
         points:
           type: array
+          description: Replaces all points; exactly the tool's `point_count`.
           minItems: 1
           maxItems: 32
           items: { $ref: '#/components/schemas/Point' }
         constants:
           type: object
+          description: Sets the settings given and keeps the others.
           additionalProperties: true
-        hidden: { type: boolean }
-        global: { type: boolean }
+        hidden:
+          type: boolean
+          description: Hide or show the drawing in the app.
+        global:
+          type: boolean
+          description: Show the drawing on every timeframe of the market, or only on its own.
 
     DrawingPage:
       type: object
+      description: A page of drawings, oldest first.
       required: [data, next_cursor]
       properties:
         data:
           type: array
+          description: The drawings of this page.
           items: { $ref: '#/components/schemas/Drawing' }
         next_cursor: { $ref: '#/components/schemas/NextCursor' }
 
     RealtimeToken:
       type: object
+      description: A connection token of the realtime WebSocket.
       required: [token, expires_at, websocket_url, channels]
       properties:
         token:
@@ -2689,6 +2847,7 @@ components:
         websocket_url:
           type: string
           format: uri
+          description: Where to connect with the token.
           examples: ['wss://api.tesseractpro.io/v1/realtime/websocket']
         channels:
           type: array
@@ -2699,10 +2858,16 @@ components:
 
     TradingAccount:
       type: object
+      description: A paper trading account of the key's owner.
       required: [id, name, broker, market_type, currency, initial_balance, max_leverage, status, disabled, created_at]
       properties:
-        id: { type: string, format: uuid }
-        name: { type: string }
+        id:
+          type: string
+          format: uuid
+          description: The account's id.
+        name:
+          type: string
+          description: The account's name as the app shows it.
         broker:
           type: string
           description: Where orders go. `paper`, play money at live prices, is the only one. An open set.
@@ -2733,17 +2898,26 @@ components:
             Tesseract Pro disabled trading on this account: orders cannot be
             placed, moved or closed (`trading-account-disabled`), but they can
             be cancelled.
-        created_at: { type: string, format: date-time }
+        created_at:
+          type: string
+          format: date-time
+          description: When the account was created.
 
     TradingAccountCreate:
       type: object
+      description: A new paper trading account.
       additionalProperties: false
       required: [name, market_type]
       properties:
-        name: { type: string, minLength: 1, maxLength: 100 }
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: The account's name.
         market_type:
           type: string
           enum: [spot, futures]
+          description: '`spot` trades at 1x; `futures` with leverage, long or short.'
         initial_balance:
           type: number
           exclusiveMinimum: 0
@@ -2753,18 +2927,27 @@ components:
 
     TradingAccountList:
       type: object
+      description: The key owner's paper trading accounts.
       required: [data]
       properties:
         data:
           type: array
+          description: The accounts.
           items: { $ref: '#/components/schemas/TradingAccount' }
 
     TradingBalance:
       type: object
+      description: The balance of a paper trading account.
       required: [account_id, currency, available, locked, total]
       properties:
-        account_id: { type: string, format: uuid }
-        currency: { type: string, examples: [USDT] }
+        account_id:
+          type: string
+          format: uuid
+          description: The account the balance belongs to.
+        currency:
+          type: string
+          description: Currency of the balance.
+          examples: [USDT]
         available:
           type: number
           description: Money free for new orders. Below zero when open losses exceed it.
@@ -2777,9 +2960,12 @@ components:
 
     PositionExit:
       type: object
+      description: A position's stop loss or take profit.
       required: [price, order_id]
       properties:
-        price: { type: number }
+        price:
+          type: number
+          description: The price the position closes at.
         order_id:
           type: string
           format: uuid
@@ -2787,13 +2973,18 @@ components:
 
     Position:
       type: object
+      description: An open position of a paper trading account in one market.
       required: [account_id, market, side, quantity, entry_price, mark_price, leverage, margin_used, liquidation_price, unrealized_pnl, realized_pnl, stop_loss, take_profit, opened_at, updated_at]
       properties:
-        account_id: { type: string, format: uuid }
+        account_id:
+          type: string
+          format: uuid
+          description: The account that holds the position.
         market: { $ref: '#/components/schemas/MarketId' }
         side:
           type: string
           enum: [long, short]
+          description: '`long` gains when the price rises, `short` when it falls.'
         quantity:
           type: number
           description: Size in the market's base currency.
@@ -2803,7 +2994,9 @@ components:
         mark_price:
           type: number
           description: The live price the profit or loss is calculated with.
-        leverage: { type: number }
+        leverage:
+          type: number
+          description: The leverage of the position.
         margin_used:
           type: number
           description: |
@@ -2824,23 +3017,34 @@ components:
           oneOf:
             - $ref: '#/components/schemas/PositionExit'
             - type: 'null'
+          description: The stop loss; `null` without one.
         take_profit:
           oneOf:
             - $ref: '#/components/schemas/PositionExit'
             - type: 'null'
-        opened_at: { type: string, format: date-time }
-        updated_at: { type: string, format: date-time }
+          description: The take profit; `null` without one.
+        opened_at:
+          type: string
+          format: date-time
+          description: When the position was opened.
+        updated_at:
+          type: string
+          format: date-time
+          description: When the position last changed.
 
     PositionList:
       type: object
+      description: The open positions of a paper trading account.
       required: [data]
       properties:
         data:
           type: array
+          description: The positions.
           items: { $ref: '#/components/schemas/Position' }
 
     PositionUpdate:
       type: object
+      description: The changes to a position's stop loss and take profit; at least one field.
       additionalProperties: false
       minProperties: 1
       properties:
@@ -2855,6 +3059,7 @@ components:
 
     OrderSide:
       type: string
+      description: '`buy` or `sell`.'
       enum: [buy, sell]
 
     TimeInForce:
@@ -2868,14 +3073,22 @@ components:
 
     Leverage:
       type: integer
+      description: The leverages an order may use.
       enum: [1, 2, 3, 5, 10, 20, 50, 75, 100]
 
     Order:
       type: object
+      description: An order of a paper trading account.
       required: [id, account_id, market, side, type, status, role, quantity, price, stop_price, trail_amount, activation_price, time_in_force, post_only, reduce_only, leverage, group_id, created_at, updated_at]
       properties:
-        id: { type: string, format: uuid }
-        account_id: { type: string, format: uuid }
+        id:
+          type: string
+          format: uuid
+          description: The order's id.
+        account_id:
+          type: string
+          format: uuid
+          description: The account the order belongs to.
         market: { $ref: '#/components/schemas/MarketId' }
         side: { $ref: '#/components/schemas/OrderSide' }
         type:
@@ -2896,7 +3109,9 @@ components:
             position's stop loss or take profit (`updatePosition`).
             `liquidation`: placed by Tesseract Pro to liquidate a position.
           enum: [order, stop_loss, take_profit, liquidation]
-        quantity: { type: number }
+        quantity:
+          type: number
+          description: Size in the market's base currency.
         price:
           type: [number, 'null']
           description: Limit price.
@@ -2910,16 +3125,28 @@ components:
           type: [number, 'null']
           description: Price at which a trailing stop starts trailing.
         time_in_force: { $ref: '#/components/schemas/TimeInForce' }
-        post_only: { type: boolean }
-        reduce_only: { type: boolean }
-        leverage: { type: number }
+        post_only:
+          type: boolean
+          description: The order only rests on the book; it is refused when it would fill at once.
+        reduce_only:
+          type: boolean
+          description: The order may only reduce or close a position, never open or grow one.
+        leverage:
+          type: number
+          description: The leverage the order uses.
         group_id:
           type: [string, 'null']
           description: |
             Orders with the same group are cancelled together: the two
             orders of an `oco`, or a position's stop loss and take profit.
-        created_at: { type: string, format: date-time }
-        updated_at: { type: string, format: date-time }
+        created_at:
+          type: string
+          format: date-time
+          description: When the order was placed.
+        updated_at:
+          type: string
+          format: date-time
+          description: When the order last changed.
 
     OrderCreate:
       type: object
@@ -2932,6 +3159,7 @@ components:
         type:
           type: string
           enum: [market, limit, stop, stop_limit, oco, trailing_stop]
+          description: The order type; an `oco` places a `limit` and a `stop` order that cancel each other.
         quantity:
           type: number
           exclusiveMinimum: 0
@@ -2962,21 +3190,33 @@ components:
         reduce_only:
           type: boolean
           default: false
+          description: Only reduce or close a position, never open or grow one.
         leverage:
           $ref: '#/components/schemas/Leverage'
           description: Up to the account's `max_leverage`. Default 1.
 
     OrderUpdate:
       type: object
+      description: The changes to a working order; at least one field, each only for the types that have it.
       additionalProperties: false
       minProperties: 1
       properties:
-        price: { type: number, exclusiveMinimum: 0 }
-        stop_price: { type: number, exclusiveMinimum: 0 }
-        activation_price: { type: number, exclusiveMinimum: 0 }
+        price:
+          type: number
+          exclusiveMinimum: 0
+          description: New limit price.
+        stop_price:
+          type: number
+          exclusiveMinimum: 0
+          description: New trigger price.
+        activation_price:
+          type: number
+          exclusiveMinimum: 0
+          description: New activation price of a trailing stop.
 
     OrderPlacement:
       type: object
+      description: The orders a placement created.
       required: [orders]
       properties:
         orders:
@@ -2988,15 +3228,18 @@ components:
 
     OrderPage:
       type: object
+      description: A page of orders.
       required: [data, next_cursor]
       properties:
         data:
           type: array
+          description: The orders of this page.
           items: { $ref: '#/components/schemas/Order' }
         next_cursor: { $ref: '#/components/schemas/NextCursor' }
 
     CancelledOrders:
       type: object
+      description: The orders a cancel cancelled.
       required: [orders]
       properties:
         orders:
@@ -3007,14 +3250,26 @@ components:
 
     Fill:
       type: object
+      description: One fill of an order.
       required: [id, order_id, account_id, market, side, price, quantity, commission, realized_pnl, leverage, created_at]
       properties:
-        id: { type: string, format: uuid }
-        order_id: { type: string, format: uuid }
-        account_id: { type: string, format: uuid }
+        id:
+          type: string
+          format: uuid
+          description: The fill's id.
+        order_id:
+          type: string
+          format: uuid
+          description: The order that filled.
+        account_id:
+          type: string
+          format: uuid
+          description: The account of the order.
         market: { $ref: '#/components/schemas/MarketId' }
         side: { $ref: '#/components/schemas/OrderSide' }
-        price: { type: number }
+        price:
+          type: number
+          description: The price the order filled at, in the account's currency.
         quantity:
           type: number
           description: The order's whole quantity; orders fill in one fill.
@@ -3024,15 +3279,22 @@ components:
         realized_pnl:
           type: number
           description: Profit or loss this fill realized by reducing or closing a position; 0 for a fill that only opened or grew one.
-        leverage: { type: number }
-        created_at: { type: string, format: date-time }
+        leverage:
+          type: number
+          description: The leverage of the order.
+        created_at:
+          type: string
+          format: date-time
+          description: When the order filled.
 
     FillPage:
       type: object
+      description: A page of fills.
       required: [data, next_cursor]
       properties:
         data:
           type: array
+          description: The fills of this page.
           items: { $ref: '#/components/schemas/Fill' }
         next_cursor: { $ref: '#/components/schemas/NextCursor' }
 

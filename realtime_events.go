@@ -40,15 +40,19 @@ type Origin struct {
 	// Source is OriginApp, OriginAPI, OriginConsole or OriginSystem; new
 	// values may appear within v1.
 	Source string `json:"source"`
-	// KeyID is the API key that made the change; nil when no API key made
-	// it.
+	// KeyID is the API key that made the change, with a request of its own
+	// or in the live console of the API documentation, which always acts as
+	// one of the user's keys; nil for changes made in the app or by
+	// Tesseract Pro.
 	KeyID *string `json:"key_id"`
 }
 
 // AccountEvent is the part every layout, drawing and paper trading account
 // event shares.
 type AccountEvent struct {
-	Origin     Origin    `json:"origin"`
+	// Origin tells where the change was made.
+	Origin Origin `json:"origin"`
+	// OccurredAt is when the change was made.
 	OccurredAt time.Time `json:"occurred_at"`
 }
 
@@ -62,7 +66,8 @@ type CandleEvent struct {
 
 // TradesEvent is a batch of executed trades in key order.
 type TradesEvent struct {
-	Market string  `json:"market"`
+	Market string `json:"market"`
+	// Trades are the trades, in trade key order.
 	Trades []Trade `json:"trades"`
 }
 
@@ -90,6 +95,7 @@ type LayoutUpdated struct {
 // LayoutDeleted reports a deleted layout.
 type LayoutDeleted struct {
 	AccountEvent
+	// LayoutID is the id of the deleted layout.
 	LayoutID string `json:"layout_id"`
 }
 
@@ -129,19 +135,27 @@ type DrawingUpdated struct {
 // DrawingDeleted reports a deleted drawing.
 type DrawingDeleted struct {
 	AccountEvent
-	DrawingID string     `json:"drawing_id"`
-	LayoutID  string     `json:"layout_id"`
-	Market    string     `json:"market"`
+	// DrawingID is the id of the deleted drawing.
+	DrawingID string `json:"drawing_id"`
+	// LayoutID is the layout it was on.
+	LayoutID string `json:"layout_id"`
+	// Market is the market it was on.
+	Market string `json:"market"`
+	// Timeframe is the timeframe it was on; nil below one second.
 	Timeframe *Timeframe `json:"timeframe"`
 }
 
 // DrawingsCleared reports that all drawings of a chart were deleted.
 type DrawingsCleared struct {
 	AccountEvent
-	LayoutID     string     `json:"layout_id"`
-	Market       string     `json:"market"`
-	Timeframe    *Timeframe `json:"timeframe"`
-	DeletedCount int        `json:"deleted_count"`
+	// LayoutID is the layout of the chart.
+	LayoutID string `json:"layout_id"`
+	// Market is the chart's market.
+	Market string `json:"market"`
+	// Timeframe is the chart's timeframe; nil below one second.
+	Timeframe *Timeframe `json:"timeframe"`
+	// DeletedCount is how many drawings were deleted.
+	DeletedCount int `json:"deleted_count"`
 }
 
 // EventType returns EventDrawingCreated.
@@ -262,6 +276,7 @@ const (
 // TradingEvent is the part every order, fill, position and balance event
 // shares.
 type TradingEvent struct {
+	// OccurredAt is when the change happened.
 	OccurredAt time.Time `json:"occurred_at"`
 }
 
@@ -293,8 +308,10 @@ type PositionEvent interface {
 // change and at most 4 times a second while only their mark prices move.
 type PositionsUpdated struct {
 	TradingEvent
+	// AccountID is the paper trading account.
 	AccountID string `json:"account_id"`
-	// Positions is empty when no position is left.
+	// Positions are every open position of the account; empty when none is
+	// left.
 	Positions []Position `json:"positions"`
 }
 
@@ -314,14 +331,22 @@ const (
 // PositionClosed reports a closed position.
 type PositionClosed struct {
 	TradingEvent
-	AccountID   string       `json:"account_id"`
-	Market      string       `json:"market"`
-	Side        PositionSide `json:"side"`
-	Quantity    float64      `json:"quantity"`
-	EntryPrice  float64      `json:"entry_price"`
-	ExitPrice   float64      `json:"exit_price"`
-	RealizedPnL float64      `json:"realized_pnl"`
-	Leverage    float64      `json:"leverage"`
+	// AccountID is the paper trading account.
+	AccountID string `json:"account_id"`
+	// Market is the market the position was in.
+	Market string `json:"market"`
+	// Side is the position's side.
+	Side PositionSide `json:"side"`
+	// Quantity is the closed quantity, in the market's base asset.
+	Quantity float64 `json:"quantity"`
+	// EntryPrice is the average entry price, in the market's quote currency.
+	EntryPrice float64 `json:"entry_price"`
+	// ExitPrice is the price of the closing fill.
+	ExitPrice float64 `json:"exit_price"`
+	// RealizedPnL is the profit or loss the close realized.
+	RealizedPnL float64 `json:"realized_pnl"`
+	// Leverage is the position's leverage.
+	Leverage float64 `json:"leverage"`
 	// Reason is CloseManual, CloseStopLoss, CloseTakeProfit or
 	// CloseLiquidation.
 	Reason string `json:"reason"`
@@ -332,13 +357,17 @@ type PositionClosed struct {
 // MarginWarning reports a position close to liquidation.
 type MarginWarning struct {
 	TradingEvent
-	AccountID string       `json:"account_id"`
-	Market    string       `json:"market"`
-	Side      PositionSide `json:"side"`
+	// AccountID is the paper trading account.
+	AccountID string `json:"account_id"`
+	// Market is the market the position is in.
+	Market string `json:"market"`
+	// Side is the position's side.
+	Side PositionSide `json:"side"`
 	// MarginRatio is the effective margin over the initial margin. The
 	// warning comes at 0.625 and repeats while the position stays close;
 	// the position is liquidated at 0.5.
-	MarginRatio      float64 `json:"margin_ratio"`
+	MarginRatio float64 `json:"margin_ratio"`
+	// LiquidationPrice is the price at which the position is liquidated.
 	LiquidationPrice float64 `json:"liquidation_price"`
 }
 
@@ -387,6 +416,7 @@ type TradingAccountUpdated struct {
 // TradingAccountDeleted reports a deleted paper trading account.
 type TradingAccountDeleted struct {
 	AccountEvent
+	// AccountID is the deleted paper trading account.
 	AccountID string `json:"account_id"`
 }
 

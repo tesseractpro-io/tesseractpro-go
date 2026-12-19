@@ -38,10 +38,15 @@ const BrokerPaper = "paper"
 
 // TradingAccount is a paper trading account.
 type TradingAccount struct {
-	ID   string `json:"id"`
+	// ID is the account's id.
+	ID string `json:"id"`
+	// Name is the account's name as the app shows it.
 	Name string `json:"name"`
 	// Broker is BrokerPaper; an open set.
-	Broker     string     `json:"broker"`
+	Broker string `json:"broker"`
+	// MarketType is MarketTypeSpot, trading at 1x, or MarketTypeFutures,
+	// with leverage up to MaxLeverage, long or short, with margin and
+	// liquidation.
 	MarketType MarketType `json:"market_type"`
 	// Currency is the currency of the balance and of profit and loss.
 	Currency string `json:"currency"`
@@ -50,17 +55,23 @@ type TradingAccount struct {
 	InitialBalance float64 `json:"initial_balance"`
 	// MaxLeverage is the highest leverage an order may use; 1 on spot
 	// accounts.
-	MaxLeverage int                  `json:"max_leverage"`
-	Status      TradingAccountStatus `json:"status"`
+	MaxLeverage int `json:"max_leverage"`
+	// Status is liquidated when the account has no money and no positions
+	// left; orders are refused (ReasonAccountLiquidated) until it is reset.
+	Status TradingAccountStatus `json:"status"`
 	// Disabled accounts refuse new, moved and closing orders
 	// (CodeTradingAccountDisabled); their orders can still be cancelled.
-	Disabled  bool      `json:"disabled"`
+	Disabled bool `json:"disabled"`
+	// CreatedAt is when the account was created.
 	CreatedAt time.Time `json:"created_at"`
 }
 
 // TradingAccountCreate is a new paper trading account.
 type TradingAccountCreate struct {
-	Name       string     `json:"name"`
+	// Name is the account's name.
+	Name string `json:"name"`
+	// MarketType is MarketTypeSpot, trading at 1x, or MarketTypeFutures,
+	// with leverage, long or short.
 	MarketType MarketType `json:"market_type"`
 	// InitialBalance is the starting balance in USDT; 0 for the default
 	// of 100000.
@@ -70,14 +81,17 @@ type TradingAccountCreate struct {
 // TradingAccountList holds the caller's paper trading accounts, newest
 // first.
 type TradingAccountList struct {
+	// Data holds the accounts.
 	Data []TradingAccount `json:"data"`
 }
 
 // TradingBalance is the balance of a paper trading account at the latest
 // price.
 type TradingBalance struct {
+	// AccountID is the account the balance belongs to.
 	AccountID string `json:"account_id"`
-	Currency  string `json:"currency"`
+	// Currency is the currency of the balance.
+	Currency string `json:"currency"`
 	// Available is the money free for new orders; below zero when open
 	// losses exceed it.
 	Available float64 `json:"available"`
@@ -100,6 +114,7 @@ const (
 
 // PositionExit is a position's stop loss or take profit.
 type PositionExit struct {
+	// Price is the price the position closes at.
 	Price float64 `json:"price"`
 	// OrderID is the order that closes the position at Price; it is listed
 	// with the open orders.
@@ -108,9 +123,13 @@ type PositionExit struct {
 
 // Position is an open position. An account has at most one per market.
 type Position struct {
-	AccountID string       `json:"account_id"`
-	Market    string       `json:"market"`
-	Side      PositionSide `json:"side"`
+	// AccountID is the account that holds the position.
+	AccountID string `json:"account_id"`
+	// Market is the market the position is in.
+	Market string `json:"market"`
+	// Side is Long, gaining when the price rises, or Short, gaining when it
+	// falls.
+	Side PositionSide `json:"side"`
 	// Quantity is the size in the market's base currency.
 	Quantity float64 `json:"quantity"`
 	// EntryPrice is the average price of the fills that opened and grew
@@ -118,7 +137,8 @@ type Position struct {
 	EntryPrice float64 `json:"entry_price"`
 	// MarkPrice is the live price profit and loss are calculated with.
 	MarkPrice float64 `json:"mark_price"`
-	Leverage  float64 `json:"leverage"`
+	// Leverage is the leverage of the position.
+	Leverage float64 `json:"leverage"`
 	// MarginUsed is the position's own (isolated) initial margin. Its
 	// effective margin is MarginUsed + UnrealizedPnL; a margin warning comes
 	// when that falls to 62.5% of MarginUsed, and the position is
@@ -136,12 +156,15 @@ type Position struct {
 	StopLoss *PositionExit `json:"stop_loss"`
 	// TakeProfit is nil without a take profit.
 	TakeProfit *PositionExit `json:"take_profit"`
-	OpenedAt   time.Time     `json:"opened_at"`
-	UpdatedAt  time.Time     `json:"updated_at"`
+	// OpenedAt is when the position was opened.
+	OpenedAt time.Time `json:"opened_at"`
+	// UpdatedAt is when the position last changed.
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // PositionList holds the open positions of an account, ordered by market.
 type PositionList struct {
+	// Data holds the positions.
 	Data []Position `json:"data"`
 }
 
@@ -303,16 +326,27 @@ var Leverages = []int{1, 2, 3, 5, 10, 20, 50, 75, 100}
 
 // Order is a paper order.
 type Order struct {
-	ID        string    `json:"id"`
-	AccountID string    `json:"account_id"`
-	Market    string    `json:"market"`
-	Side      OrderSide `json:"side"`
+	// ID is the order's id.
+	ID string `json:"id"`
+	// AccountID is the account the order belongs to.
+	AccountID string `json:"account_id"`
+	// Market is the market the order trades.
+	Market string `json:"market"`
+	// Side is Buy or Sell.
+	Side OrderSide `json:"side"`
 	// Type is never OrderTypeOCO: an OCO placement becomes a limit and a
 	// stop order with the same GroupID.
-	Type     OrderType   `json:"type"`
-	Status   OrderStatus `json:"status"`
-	Role     OrderRole   `json:"role"`
-	Quantity float64     `json:"quantity"`
+	Type OrderType `json:"type"`
+	// Status is pending or open for working orders (open orders); filled,
+	// cancelled, rejected and expired are final (order history). An IOC or
+	// FOK order that cannot fill at once ends cancelled.
+	Status OrderStatus `json:"status"`
+	// Role says who placed the order and why: its owner, a position's stop
+	// loss or take profit (Positions.Update), or Tesseract Pro to liquidate
+	// a position.
+	Role OrderRole `json:"role"`
+	// Quantity is the size in the market's base currency.
+	Quantity float64 `json:"quantity"`
 	// Price is the limit price.
 	Price *float64 `json:"price"`
 	// StopPrice is the trigger price of a stop or stop limit order.
@@ -320,15 +354,23 @@ type Order struct {
 	// TrailAmount is the trailing distance of a trailing stop, in price.
 	TrailAmount *float64 `json:"trail_amount"`
 	// ActivationPrice is where a trailing stop starts trailing.
-	ActivationPrice *float64    `json:"activation_price"`
-	TimeInForce     TimeInForce `json:"time_in_force"`
-	PostOnly        bool        `json:"post_only"`
-	ReduceOnly      bool        `json:"reduce_only"`
-	Leverage        float64     `json:"leverage"`
+	ActivationPrice *float64 `json:"activation_price"`
+	// TimeInForce says how long the order works.
+	TimeInForce TimeInForce `json:"time_in_force"`
+	// PostOnly orders only rest on the book; one that would fill at once is
+	// refused.
+	PostOnly bool `json:"post_only"`
+	// ReduceOnly orders may only reduce or close a position, never open or
+	// grow one.
+	ReduceOnly bool `json:"reduce_only"`
+	// Leverage is the leverage the order uses.
+	Leverage float64 `json:"leverage"`
 	// GroupID joins orders that are cancelled together: the two orders of
 	// an OCO, or a position's stop loss and take profit.
-	GroupID   *string   `json:"group_id"`
+	GroupID *string `json:"group_id"`
+	// CreatedAt is when the order was placed.
 	CreatedAt time.Time `json:"created_at"`
+	// UpdatedAt is when the order last changed.
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
@@ -347,10 +389,16 @@ type Order struct {
 // refused, never rounded: QuantityFromAmount and RoundToTick put them on
 // the grid.
 type OrderCreate struct {
-	Market   string    `json:"market"`
-	Side     OrderSide `json:"side"`
-	Type     OrderType `json:"type"`
-	Quantity float64   `json:"quantity"`
+	// Market is the market to trade.
+	Market string `json:"market"`
+	// Side is Buy or Sell.
+	Side OrderSide `json:"side"`
+	// Type is the order type; an OCO places a limit and a stop order that
+	// cancel each other.
+	Type OrderType `json:"type"`
+	// Quantity is in the market's base currency; a whole multiple of the
+	// market's LotSize, at least its MinQuantity.
+	Quantity float64 `json:"quantity"`
 	// Price is the limit price (limit, stop_limit, oco).
 	Price *float64 `json:"price,omitempty"`
 	// StopPrice is the trigger price (stop, stop_limit, oco).
@@ -387,44 +435,61 @@ type OrderUpdate struct {
 // OrderPlacement holds the placed order; for an OCO its limit order, then
 // its stop order.
 type OrderPlacement struct {
+	// Orders holds the new order; for an OCO its limit order, then its
+	// stop order.
 	Orders []Order `json:"orders"`
 }
 
 // OrderPage is a page of orders: open orders oldest first, the history
 // most recently changed first.
 type OrderPage struct {
-	Data       []Order `json:"data"`
+	// Data is the orders of this page.
+	Data []Order `json:"data"`
+	// NextCursor continues the listing; nil on the last page.
 	NextCursor *string `json:"next_cursor"`
 }
 
 // CancelledOrders holds the cancelled order first, then the other orders
 // of its group that were cancelled with it.
 type CancelledOrders struct {
+	// Orders holds the cancelled order first, then the other orders of its
+	// group that were cancelled with it.
 	Orders []Order `json:"orders"`
 }
 
 // Fill is an execution of an order. Orders fill completely, in one fill.
 type Fill struct {
-	ID        string    `json:"id"`
-	OrderID   string    `json:"order_id"`
-	AccountID string    `json:"account_id"`
-	Market    string    `json:"market"`
-	Side      OrderSide `json:"side"`
-	Price     float64   `json:"price"`
-	// Quantity is the order's whole quantity.
+	// ID is the fill's id.
+	ID string `json:"id"`
+	// OrderID is the order that filled.
+	OrderID string `json:"order_id"`
+	// AccountID is the account of the order.
+	AccountID string `json:"account_id"`
+	// Market is the market the order traded.
+	Market string `json:"market"`
+	// Side is Buy or Sell.
+	Side OrderSide `json:"side"`
+	// Price is the price the order filled at, in the account's currency.
+	Price float64 `json:"price"`
+	// Quantity is the order's whole quantity; orders fill in one fill.
 	Quantity float64 `json:"quantity"`
 	// Commission is the fee charged; paper accounts charge none.
 	Commission float64 `json:"commission"`
 	// RealizedPnL is the profit or loss this fill realized by reducing or
-	// closing a position; 0 for a fill that only opened or grew one.
-	RealizedPnL float64   `json:"realized_pnl"`
-	Leverage    float64   `json:"leverage"`
-	CreatedAt   time.Time `json:"created_at"`
+	// closing a position; 0 for a fill that only opened or grew one, and
+	// for a close at the entry price.
+	RealizedPnL float64 `json:"realized_pnl"`
+	// Leverage is the leverage of the order.
+	Leverage float64 `json:"leverage"`
+	// CreatedAt is when the order filled.
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // FillPage is a page of fills, newest first.
 type FillPage struct {
-	Data       []Fill  `json:"data"`
+	// Data is the fills of this page.
+	Data []Fill `json:"data"`
+	// NextCursor continues the listing; nil on the last page.
 	NextCursor *string `json:"next_cursor"`
 }
 
