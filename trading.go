@@ -255,8 +255,9 @@ func (s *OrdersService) Cancel(ctx context.Context, accountID, orderID string, o
 type ListFillsParams struct {
 	// Market keeps only the fills in this market.
 	Market string
-	// Realized keeps only the fills that realized a profit or loss: the
-	// closing trades of a trade journal, one per close.
+	// Realized keeps only the fills that reduced or closed a position,
+	// whatever they realized: the closing trades of a trade journal, one per
+	// close, a close at the entry price included.
 	Realized bool
 	// Limit is the page size (1-200, server default 50).
 	Limit  int

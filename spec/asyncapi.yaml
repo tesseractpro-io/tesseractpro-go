@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Tesseract Pro Public Realtime API
-  version: 1.0.0-draft.5
+  version: 1.0.0-draft.8
   description: |
     Realtime channels of the Tesseract Pro public API, version 1. The REST
     API is specified in the companion OpenAPI document, served next to this
@@ -672,6 +672,7 @@ components:
 
     Origin:
       type: object
+      description: Where a change to a layout or drawing was made.
       required: [source, key_id]
       properties:
         source:
@@ -685,152 +686,227 @@ components:
         key_id:
           type: [string, 'null']
           format: uuid
-          description: The API key that made the change; `null` when no API key made it.
+          description: |
+            The API key that made the change, with a request of its own or in
+            the live console of the API documentation, which always acts as
+            one of the user's keys; `null` for changes made in the app or by
+            Tesseract Pro.
 
     AccountEventBase:
       type: object
+      description: The fields every layout and drawing event has.
       required: [origin, occurred_at]
       properties:
-        origin: { $ref: '#/components/schemas/Origin' }
-        occurred_at: { type: string, format: date-time }
+        origin:
+          $ref: '#/components/schemas/Origin'
+        occurred_at:
+          type: string
+          format: date-time
+          description: When the change was made.
 
     QuoteEnvelope:
       type: object
+      description: The `quote` event of `api_quotes`, the latest price of a market.
       required: [type, v, data]
       properties:
-        type: { type: string, const: quote }
+        type:
+          type: string
+          const: quote
+          description: The event type.
         v: { $ref: '#/components/schemas/Version' }
-        data: { $ref: '../openapi/v1.yaml#/components/schemas/Quote' }
+        data:
+          $ref: '../openapi/v1.yaml#/components/schemas/Quote'
 
     CandleEnvelope:
       type: object
+      description: The `candle` event of `api_candles`, the forming candle of a market and timeframe or its final values.
       required: [type, v, data]
       properties:
-        type: { type: string, const: candle }
+        type:
+          type: string
+          const: candle
+          description: The event type.
         v: { $ref: '#/components/schemas/Version' }
         data:
           type: object
+          description: The candle and where it belongs.
           required: [market, timeframe, candle]
           properties:
             market: { $ref: '../openapi/v1.yaml#/components/schemas/MarketId' }
             timeframe: { $ref: '../openapi/v1.yaml#/components/schemas/Timeframe' }
-            candle: { $ref: '../openapi/v1.yaml#/components/schemas/Candle' }
+            candle:
+              $ref: '../openapi/v1.yaml#/components/schemas/Candle'
 
     TradesEnvelope:
       type: object
+      description: The `trades` event of `api_trades`, a batch of executed trades of a market.
       required: [type, v, data]
       properties:
-        type: { type: string, const: trades }
+        type:
+          type: string
+          const: trades
+          description: The event type.
         v: { $ref: '#/components/schemas/Version' }
         data:
           type: object
+          description: The trades and their market.
           required: [market, trades]
           properties:
             market: { $ref: '../openapi/v1.yaml#/components/schemas/MarketId' }
             trades:
               type: array
+              description: The trades, in trade key order.
               minItems: 1
               items: { $ref: '../openapi/v1.yaml#/components/schemas/Trade' }
 
     LayoutEnvelope:
       type: object
+      description: The `layout.created` and `layout.updated` events of `api_layouts`, a layout as it is now.
       required: [type, v, data]
       properties:
         type:
           type: string
           enum: [layout.created, layout.updated]
+          description: The event type.
         v: { $ref: '#/components/schemas/Version' }
         data:
+          description: The layout and where the change was made.
           allOf:
             - $ref: '#/components/schemas/AccountEventBase'
             - type: object
               required: [layout]
               properties:
-                layout: { $ref: '../openapi/v1.yaml#/components/schemas/Layout' }
+                layout:
+                  $ref: '../openapi/v1.yaml#/components/schemas/Layout'
 
     LayoutDeletedEnvelope:
       type: object
+      description: The `layout.deleted` event of `api_layouts`.
       required: [type, v, data]
       properties:
-        type: { type: string, const: layout.deleted }
+        type:
+          type: string
+          const: layout.deleted
+          description: The event type.
         v: { $ref: '#/components/schemas/Version' }
         data:
+          description: The deleted layout and where the change was made.
           allOf:
             - $ref: '#/components/schemas/AccountEventBase'
             - type: object
               required: [layout_id]
               properties:
-                layout_id: { type: string, format: uuid }
+                layout_id:
+                  type: string
+                  format: uuid
+                  description: The id of the deleted layout.
 
     DrawingEnvelope:
       type: object
+      description: The `drawing.created` and `drawing.updated` events of `api_drawings`, a drawing as it is now.
       required: [type, v, data]
       properties:
         type:
           type: string
           enum: [drawing.created, drawing.updated]
+          description: The event type.
         v: { $ref: '#/components/schemas/Version' }
         data:
+          description: The drawing and where the change was made.
           allOf:
             - $ref: '#/components/schemas/AccountEventBase'
             - type: object
               required: [drawing]
               properties:
-                drawing: { $ref: '../openapi/v1.yaml#/components/schemas/Drawing' }
+                drawing:
+                  $ref: '../openapi/v1.yaml#/components/schemas/Drawing'
 
     DrawingDeletedEnvelope:
       type: object
+      description: The `drawing.deleted` event of `api_drawings`.
       required: [type, v, data]
       properties:
-        type: { type: string, const: drawing.deleted }
+        type:
+          type: string
+          const: drawing.deleted
+          description: The event type.
         v: { $ref: '#/components/schemas/Version' }
         data:
+          description: The deleted drawing, where it was, and where the change was made.
           allOf:
             - $ref: '#/components/schemas/AccountEventBase'
             - type: object
               required: [drawing_id, layout_id, market, timeframe]
               properties:
-                drawing_id: { type: string, format: uuid }
-                layout_id: { type: string, format: uuid }
+                drawing_id:
+                  type: string
+                  format: uuid
+                  description: The id of the deleted drawing.
+                layout_id:
+                  type: string
+                  format: uuid
+                  description: The layout it was on.
                 market: { $ref: '../openapi/v1.yaml#/components/schemas/MarketId' }
                 timeframe:
                   oneOf:
                     - $ref: '../openapi/v1.yaml#/components/schemas/Timeframe'
                     - type: 'null'
+                  description: The timeframe it was on; `null` below one second.
 
     DrawingsClearedEnvelope:
       type: object
+      description: The `drawings.cleared` event of `api_drawings`, all drawings of a chart deleted at once.
       required: [type, v, data]
       properties:
-        type: { type: string, const: drawings.cleared }
+        type:
+          type: string
+          const: drawings.cleared
+          description: The event type.
         v: { $ref: '#/components/schemas/Version' }
         data:
+          description: The chart that was cleared and where the change was made.
           allOf:
             - $ref: '#/components/schemas/AccountEventBase'
             - type: object
               required: [layout_id, market, timeframe, deleted_count]
               properties:
-                layout_id: { type: string, format: uuid }
+                layout_id:
+                  type: string
+                  format: uuid
+                  description: The layout of the chart.
                 market: { $ref: '../openapi/v1.yaml#/components/schemas/MarketId' }
                 timeframe:
                   oneOf:
                     - $ref: '../openapi/v1.yaml#/components/schemas/Timeframe'
                     - type: 'null'
-                deleted_count: { type: integer, minimum: 0 }
+                  description: The chart's timeframe; `null` below one second.
+                deleted_count:
+                  type: integer
+                  minimum: 0
+                  description: How many drawings were deleted.
 
     TradingEventBase:
       type: object
+      description: The field every order, fill and position event has.
       required: [occurred_at]
       properties:
-        occurred_at: { type: string, format: date-time }
+        occurred_at:
+          type: string
+          format: date-time
+          description: When the change happened.
 
     OrderEnvelope:
       type: object
+      description: The `order.updated` event of `api_orders`.
       required: [type, v, data]
       properties:
-        type: { type: string, const: order.updated }
+        type:
+          type: string
+          const: order.updated
+          description: The event type.
         v: { $ref: '#/components/schemas/Version' }
         data:
+          description: The order as it is now.
           allOf:
             - $ref: '#/components/schemas/TradingEventBase'
             - type: object
@@ -840,11 +916,16 @@ components:
 
     FillEnvelope:
       type: object
+      description: The `fill` event of `api_fills`.
       required: [type, v, data]
       properties:
-        type: { type: string, const: fill }
+        type:
+          type: string
+          const: fill
+          description: The event type.
         v: { $ref: '#/components/schemas/Version' }
         data:
+          description: The new fill.
           allOf:
             - $ref: '#/components/schemas/TradingEventBase'
             - type: object
@@ -854,17 +935,25 @@ components:
 
     PositionsEnvelope:
       type: object
+      description: The `positions` event of `api_positions`.
       required: [type, v, data]
       properties:
-        type: { type: string, const: positions }
+        type:
+          type: string
+          const: positions
+          description: The event type.
         v: { $ref: '#/components/schemas/Version' }
         data:
+          description: Every open position of one account.
           allOf:
             - $ref: '#/components/schemas/TradingEventBase'
             - type: object
               required: [account_id, positions]
               properties:
-                account_id: { type: string, format: uuid }
+                account_id:
+                  type: string
+                  format: uuid
+                  description: The paper trading account.
                 positions:
                   type: array
                   description: Every open position of the account; empty when none is left.
@@ -872,26 +961,45 @@ components:
 
     PositionClosedEnvelope:
       type: object
+      description: The `position.closed` event of `api_positions`.
       required: [type, v, data]
       properties:
-        type: { type: string, const: position.closed }
+        type:
+          type: string
+          const: position.closed
+          description: The event type.
         v: { $ref: '#/components/schemas/Version' }
         data:
+          description: The closed position and why it closed.
           allOf:
             - $ref: '#/components/schemas/TradingEventBase'
             - type: object
               required: [account_id, market, side, quantity, entry_price, exit_price, realized_pnl, leverage, reason, fill_id]
               properties:
-                account_id: { type: string, format: uuid }
+                account_id:
+                  type: string
+                  format: uuid
+                  description: The paper trading account.
                 market: { $ref: '../openapi/v1.yaml#/components/schemas/MarketId' }
                 side:
                   type: string
                   enum: [long, short]
-                quantity: { type: number }
-                entry_price: { type: number }
-                exit_price: { type: number }
-                realized_pnl: { type: number }
-                leverage: { type: number }
+                  description: The position's side.
+                quantity:
+                  type: number
+                  description: The closed quantity, in the market's base asset.
+                entry_price:
+                  type: number
+                  description: The average entry price, in the market's quote currency.
+                exit_price:
+                  type: number
+                  description: The price of the closing fill.
+                realized_pnl:
+                  type: number
+                  description: The profit or loss the close realized.
+                leverage:
+                  type: number
+                  description: The position's leverage.
                 reason:
                   type: string
                   description: |
@@ -906,36 +1014,52 @@ components:
 
     MarginWarningEnvelope:
       type: object
+      description: The `margin.warning` event of `api_positions`.
       required: [type, v, data]
       properties:
-        type: { type: string, const: margin.warning }
+        type:
+          type: string
+          const: margin.warning
+          description: The event type.
         v: { $ref: '#/components/schemas/Version' }
         data:
+          description: The position close to liquidation.
           allOf:
             - $ref: '#/components/schemas/TradingEventBase'
             - type: object
               required: [account_id, market, side, margin_ratio, liquidation_price]
               properties:
-                account_id: { type: string, format: uuid }
+                account_id:
+                  type: string
+                  format: uuid
+                  description: The paper trading account.
                 market: { $ref: '../openapi/v1.yaml#/components/schemas/MarketId' }
                 side:
                   type: string
                   enum: [long, short]
+                  description: The position's side.
                 margin_ratio:
                   type: number
                   description: |
                     Effective margin over initial margin. The warning comes at
                     0.625 and repeats while the position stays close; the
                     position is liquidated at 0.5.
-                liquidation_price: { type: number }
+                liquidation_price:
+                  type: number
+                  description: The price at which the position is liquidated.
 
     BalanceEnvelope:
       type: object
+      description: The `balance` event of `api_trading_accounts`.
       required: [type, v, data]
       properties:
-        type: { type: string, const: balance }
+        type:
+          type: string
+          const: balance
+          description: The event type.
         v: { $ref: '#/components/schemas/Version' }
         data:
+          description: The account's balance as it is now.
           allOf:
             - $ref: '#/components/schemas/TradingEventBase'
             - type: object
@@ -945,13 +1069,16 @@ components:
 
     TradingAccountEnvelope:
       type: object
+      description: The `trading_account.created` and `trading_account.updated` events of `api_trading_accounts`.
       required: [type, v, data]
       properties:
         type:
           type: string
           enum: [trading_account.created, trading_account.updated]
+          description: The event type.
         v: { $ref: '#/components/schemas/Version' }
         data:
+          description: The account as it is now, and where the change was made.
           allOf:
             - $ref: '#/components/schemas/AccountEventBase'
             - type: object
@@ -961,14 +1088,22 @@ components:
 
     TradingAccountDeletedEnvelope:
       type: object
+      description: The `trading_account.deleted` event of `api_trading_accounts`.
       required: [type, v, data]
       properties:
-        type: { type: string, const: trading_account.deleted }
+        type:
+          type: string
+          const: trading_account.deleted
+          description: The event type.
         v: { $ref: '#/components/schemas/Version' }
         data:
+          description: The deleted account, and where the change was made.
           allOf:
             - $ref: '#/components/schemas/AccountEventBase'
             - type: object
               required: [account_id]
               properties:
-                account_id: { type: string, format: uuid }
+                account_id:
+                  type: string
+                  format: uuid
+                  description: The paper trading account.
