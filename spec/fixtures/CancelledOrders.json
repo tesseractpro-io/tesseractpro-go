@@ -1,0 +1,25 @@
+{
+  "orders": [
+    {
+      "id": "4f2a9c7e-1b3d-4e5f-8a6b-7c9d0e1f2a3b",
+      "account_id": "8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b",
+      "market": "btcusdt",
+      "side": "buy",
+      "type": "limit",
+      "status": "cancelled",
+      "role": "order",
+      "quantity": 0.05,
+      "price": 100500,
+      "stop_price": null,
+      "trail_amount": null,
+      "activation_price": null,
+      "time_in_force": "gtc",
+      "post_only": false,
+      "reduce_only": false,
+      "leverage": 10,
+      "group_id": null,
+      "created_at": "2026-12-19T09:44:03.221Z",
+      "updated_at": "2026-12-19T09:52:40.006Z"
+    }
+  ]
+}

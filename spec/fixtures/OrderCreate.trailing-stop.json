@@ -1,0 +1,9 @@
+{
+  "market": "btcusdt",
+  "side": "sell",
+  "type": "trailing_stop",
+  "quantity": 0.1,
+  "trail_amount": 500,
+  "activation_price": 103000,
+  "reduce_only": true
+}

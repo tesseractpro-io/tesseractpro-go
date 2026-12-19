@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tesseract Pro Public API
-  version: 1.0.0-draft.2
+  version: 1.0.0-draft.4
   summary: Market data, layouts, charts and drawings for Tesseract Pro accounts on the Pro plan.
   description: |
     The public REST API of Tesseract Pro, version 1. The official
@@ -32,10 +32,13 @@ info:
     | `layouts:write` | changing a chart's market and timeframe |
     | `drawings:read` | drawings and drawing tools; drawing events |
     | `drawings:write` | creating, changing and deleting drawings |
+    | `trading:read` | paper trading accounts, balances, positions, orders and fills; trading channels |
+    | `trading:write` | creating, resetting and deleting paper trading accounts; placing, moving and cancelling orders; stop loss, take profit and closing positions |
 
-    `layouts:write` implies `layouts:read`, and `drawings:write` implies
-    `drawings:read`. An operation states its scope in its `security`
-    requirement and in `x-scope`.
+    `layouts:write` implies `layouts:read`, `drawings:write` implies
+    `drawings:read`, and `trading:write` implies `trading:read`. A key gets
+    `trading:write` only when its owner chooses it explicitly. An operation
+    states its scope in its `security` requirement and in `x-scope`.
 
     ## Conventions
 
@@ -109,6 +112,11 @@ tags:
     description: Drawings on charts and the tools that make them.
   - name: realtime
     description: Connection tokens for the realtime WebSocket.
+  - name: trading
+    description: |
+      Paper trading: accounts with play money, their balances, orders,
+      positions and fills. Orders fill at live prices and nothing reaches a
+      real broker.
 
 paths:
   /me:
@@ -782,6 +790,655 @@ paths:
         '500': { $ref: '#/components/responses/Internal' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
+  /trading/accounts:
+    get:
+      operationId: listTradingAccounts
+      summary: Paper trading accounts
+      description: The caller's paper trading accounts, newest first.
+      tags: [trading]
+      x-scope: trading:read
+      security:
+        - apiKey: [trading:read]
+      responses:
+        '200':
+          description: The accounts.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TradingAccountList' }
+              examples:
+                tradingAccountList: { $ref: '#/components/examples/TradingAccountList' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createTradingAccount
+      summary: Create a paper trading account
+      description: |
+        A new paper account with play money. A `spot` account trades at 1x;
+        a `futures` account trades with leverage up to 100x, long or short,
+        with margin and liquidation. `Idempotency-Key` is required.
+      tags: [trading]
+      x-scope: trading:write
+      security:
+        - apiKey: [trading:write]
+      parameters:
+        - $ref: '#/components/parameters/RequiredIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TradingAccountCreate' }
+            example: { name: Breakout plan, market_type: futures, initial_balance: 100000 }
+      responses:
+        '201':
+          description: The new account.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            Location: { $ref: '#/components/headers/Location' }
+            Idempotent-Replayed: { $ref: '#/components/headers/Idempotent-Replayed' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TradingAccount' }
+              examples:
+                tradingAccount: { $ref: '#/components/examples/TradingAccount' }
+        '400': { $ref: '#/components/responses/TradingBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/TradingForbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/OrderRejected' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/TradingUnavailable' }
+
+  /trading/accounts/{account_id}:
+    get:
+      operationId: getTradingAccount
+      summary: One paper trading account
+      tags: [trading]
+      x-scope: trading:read
+      security:
+        - apiKey: [trading:read]
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+      responses:
+        '200':
+          description: The account.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TradingAccount' }
+              examples:
+                tradingAccount: { $ref: '#/components/examples/TradingAccount' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      operationId: deleteTradingAccount
+      summary: Delete a paper trading account
+      description: |
+        Removes the account with all its orders, positions and history.
+        Cannot be undone.
+      tags: [trading]
+      x-scope: trading:write
+      security:
+        - apiKey: [trading:write]
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+      responses:
+        '204':
+          description: Deleted.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/TradingForbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/TradingUnavailable' }
+
+  /trading/accounts/{account_id}/reset:
+    post:
+      operationId: resetTradingAccount
+      summary: Start a paper trading account over
+      description: |
+        Closes the open positions, cancels the orders, clears the history and
+        restores the initial balance; a liquidated account becomes active
+        again. Cannot be undone. `Idempotency-Key` is required.
+      tags: [trading]
+      x-scope: trading:write
+      security:
+        - apiKey: [trading:write]
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '#/components/parameters/RequiredIdempotencyKey'
+      responses:
+        '200':
+          description: The account after the reset.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            Idempotent-Replayed: { $ref: '#/components/headers/Idempotent-Replayed' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TradingAccount' }
+              examples:
+                tradingAccount: { $ref: '#/components/examples/TradingAccount' }
+        '400': { $ref: '#/components/responses/TradingBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/TradingForbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/OrderRejected' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/TradingUnavailable' }
+
+  /trading/accounts/{account_id}/balance:
+    get:
+      operationId: getTradingBalance
+      summary: The balance of a paper trading account
+      tags: [trading]
+      x-scope: trading:read
+      security:
+        - apiKey: [trading:read]
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+      responses:
+        '200':
+          description: The balance at the latest price.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TradingBalance' }
+              examples:
+                tradingBalance: { $ref: '#/components/examples/TradingBalance' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /trading/accounts/{account_id}/positions:
+    get:
+      operationId: listPositions
+      summary: Open positions of a paper trading account
+      description: At most one position per market, ordered by market.
+      tags: [trading]
+      x-scope: trading:read
+      security:
+        - apiKey: [trading:read]
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+      responses:
+        '200':
+          description: The open positions at the latest price.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PositionList' }
+              examples:
+                positionList: { $ref: '#/components/examples/PositionList' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /trading/accounts/{account_id}/positions/{market}:
+    get:
+      operationId: getPosition
+      summary: The open position in one market
+      tags: [trading]
+      x-scope: trading:read
+      security:
+        - apiKey: [trading:read]
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '#/components/parameters/Market'
+      responses:
+        '200':
+          description: The position at the latest price.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Position' }
+              examples:
+                position: { $ref: '#/components/examples/Position' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    patch:
+      operationId: updatePosition
+      summary: Set a position's stop loss and take profit
+      description: |
+        Sets, moves or removes the stop loss and the take profit. Each one is
+        an order for the whole position (`role` `stop_loss`, a stop order;
+        `take_profit`, a limit order); with both set they form one group, so
+        when one fills or is cancelled the other is cancelled too. A field
+        left out keeps its order; `null` removes it. Prices must be on the
+        market's tick, and a stop loss the market has already passed is
+        refused (`stop-would-trigger`).
+      tags: [trading]
+      x-scope: trading:write
+      security:
+        - apiKey: [trading:write]
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '#/components/parameters/Market'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PositionUpdate' }
+            example: { stop_loss_price: 99500, take_profit_price: 106000 }
+      responses:
+        '200':
+          description: The position with its stop loss and take profit.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Position' }
+              examples:
+                position: { $ref: '#/components/examples/Position' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/TradingForbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/OrderRejected' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/TradingUnavailable' }
+
+  /trading/accounts/{account_id}/positions/{market}/close:
+    post:
+      operationId: closePosition
+      summary: Close a position at the market price
+      description: |
+        Places a reduce-only market order for the whole position. It can
+        only close: when the position is already gone (closed in the app, by
+        its stop loss or take profit, or by an earlier request) the answer is
+        `404` and nothing opens on the other side. To close part of a
+        position, place an order on the other side with `reduce_only` and a
+        smaller quantity. `Idempotency-Key` is required.
+      tags: [trading]
+      x-scope: trading:write
+      security:
+        - apiKey: [trading:write]
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '#/components/parameters/Market'
+        - $ref: '#/components/parameters/RequiredIdempotencyKey'
+      responses:
+        '200':
+          description: |
+            The closing market order. It fills at the next live price,
+            usually within a second; the position and the fill then show it.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            Idempotent-Replayed: { $ref: '#/components/headers/Idempotent-Replayed' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+              examples:
+                closingOrder: { $ref: '#/components/examples/ClosingOrder' }
+        '400': { $ref: '#/components/responses/TradingBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/TradingForbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/OrderRejected' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/TradingUnavailable' }
+
+  /trading/accounts/{account_id}/orders:
+    get:
+      operationId: listOrders
+      summary: Open orders or order history
+      description: |
+        `state=open` (the default): orders waiting for their price, oldest
+        first, including the orders of positions' stop losses and take
+        profits. `state=closed`: the order history, every order that is
+        filled, cancelled, rejected or expired, most recently changed first.
+      tags: [trading]
+      x-scope: trading:read
+      security:
+        - apiKey: [trading:read]
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+        - name: state
+          in: query
+          description: Open orders or the history.
+          schema: { type: string, enum: [open, closed], default: open }
+        - name: market
+          in: query
+          description: Only orders in this market.
+          schema: { $ref: '#/components/schemas/MarketId' }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of orders.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderPage' }
+              examples:
+                orderPage: { $ref: '#/components/examples/OrderPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: placeOrder
+      summary: Place an order
+      description: |
+        Places a paper order on the account. The fields each type needs:
+
+        | `type` | Fills | Needs |
+        |---|---|---|
+        | `market` | at once, at the live price | — |
+        | `limit` | at `price` or better | `price` |
+        | `stop` | at the market once the price reaches `stop_price` | `stop_price` |
+        | `stop_limit` | a limit order at `price` is placed once the price reaches `stop_price` | `price`, `stop_price` |
+        | `oco` | a limit order at `price` and a stop order at `stop_price`; when one fills or is cancelled, the other is cancelled | `price`, `stop_price` |
+        | `trailing_stop` | a stop that follows the best price at `trail_amount` and fills at the market when the price turns by it; it starts trailing once the market reaches `activation_price`, or at once without one | `trail_amount` |
+
+        - `time_in_force` `ioc` and `fok` and `post_only` apply to `limit`
+          orders only, and only one of them. With `ioc` or `fok` the order
+          fills at once at `price` or better, or is cancelled; it never
+          rests. With `post_only` it only rests: one that would fill at once
+          is refused.
+        - Every order fills completely, in one fill: there are no partial
+          fills.
+        - `quantity` is in the market's base currency, a whole multiple of
+          the market's `lot_size` and at least its `min_quantity`. Prices
+          and `trail_amount` are whole multiples of the market's tick,
+          `10^-precision`. Off-grid values are refused, never rounded.
+        - A buy limit at or above the market, a sell limit at or below it, or
+          a stop the market has already passed, is refused: it would fill or
+          trigger at once.
+        - `leverage` is one of 1, 2, 3, 5, 10, 20, 50, 75 and 100, up to
+          the account's `max_leverage` (1 on spot accounts). The order
+          reserves `quantity × price / leverage` of margin from `available`
+          until it fills or is cancelled.
+        - An order on the other side of an open position reduces it first;
+          only the part beyond the position needs margin. `reduce_only`
+          refuses an order that would open or grow a position.
+        - While the market is closed, `market` orders and `ioc` and `fok`
+          orders are refused (`market-closed`); the resting types are
+          accepted and fill once it opens.
+
+        `Idempotency-Key` is required. A rejection is a `422` with code
+        `order-rejected` and its `reason`. The answer holds the new order,
+        or for `oco` both orders, the limit order first.
+      tags: [trading]
+      x-scope: trading:write
+      security:
+        - apiKey: [trading:write]
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '#/components/parameters/RequiredIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrderCreate' }
+            example: { market: btcusdt, side: buy, type: limit, quantity: 0.05, price: 101000, leverage: 10 }
+      responses:
+        '201':
+          description: The placed order, or both orders of an `oco`.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            Location: { $ref: '#/components/headers/Location' }
+            Idempotent-Replayed: { $ref: '#/components/headers/Idempotent-Replayed' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderPlacement' }
+              examples:
+                limitOrder: { $ref: '#/components/examples/OrderPlacement' }
+                ocoOrder: { $ref: '#/components/examples/OcoOrderPlacement' }
+        '400': { $ref: '#/components/responses/TradingBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/TradingForbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/OrderRejected' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/TradingUnavailable' }
+
+  /trading/accounts/{account_id}/orders/{order_id}:
+    get:
+      operationId: getOrder
+      summary: One order
+      tags: [trading]
+      x-scope: trading:read
+      security:
+        - apiKey: [trading:read]
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '#/components/parameters/OrderId'
+      responses:
+        '200':
+          description: The order.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+              examples:
+                order: { $ref: '#/components/examples/Order' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    patch:
+      operationId: modifyOrder
+      summary: Move an open order
+      description: |
+        Moves an open order to new prices, as dragging its line on the chart
+        does: `price` (limit and stop limit orders, and the limit order of
+        an `oco`), `stop_price` (stop and stop limit orders, and the stop
+        order of an `oco`), `activation_price` (trailing stops that have not
+        started trailing). The quantity, side and type cannot change; cancel
+        and place a new order for that. A new `price` re-reserves the
+        order's margin at that price. The checks of `placeOrder` apply: a
+        move that would make the order fill or trigger at once is refused.
+      tags: [trading]
+      x-scope: trading:write
+      security:
+        - apiKey: [trading:write]
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '#/components/parameters/OrderId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrderUpdate' }
+            example: { price: 100500 }
+      responses:
+        '200':
+          description: The moved order.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+              examples:
+                movedOrder: { $ref: '#/components/examples/MovedOrder' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/TradingForbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/OrderRejected' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/TradingUnavailable' }
+    delete:
+      operationId: cancelOrder
+      summary: Cancel an open order
+      description: |
+        Cancels the order and releases its reserved margin. The other orders
+        of its group go with it: the other order of an `oco`, or a
+        position's take profit when its stop loss is cancelled and the other
+        way round. Cancelling an order that is already cancelled answers
+        with it again, so a retry is safe; an order that filled, was
+        rejected or expired is refused (`order-not-live`).
+      tags: [trading]
+      x-scope: trading:write
+      security:
+        - apiKey: [trading:write]
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '#/components/parameters/OrderId'
+      responses:
+        '200':
+          description: The cancelled order and the other cancelled orders of its group.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CancelledOrders' }
+              examples:
+                cancelledOrders: { $ref: '#/components/examples/CancelledOrders' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/TradingForbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/OrderRejected' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/TradingUnavailable' }
+
+  /trading/accounts/{account_id}/fills:
+    get:
+      operationId: listFills
+      summary: Fills of a paper trading account
+      description: |
+        Every fill, newest first. With `realized=true` only the fills that
+        realized a profit or loss: the closing trades the trade journal
+        lists, one per close (a position closed in three parts has three).
+      tags: [trading]
+      x-scope: trading:read
+      security:
+        - apiKey: [trading:read]
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+        - name: market
+          in: query
+          description: Only fills in this market.
+          schema: { $ref: '#/components/schemas/MarketId' }
+        - name: realized
+          in: query
+          description: Only fills with a realized profit or loss.
+          schema: { type: boolean, default: false }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of fills.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FillPage' }
+              examples:
+                fillPage: { $ref: '#/components/examples/FillPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
 components:
   examples:
     Me:
@@ -953,6 +1610,296 @@ components:
         expires_at: '2026-12-18T10:30:00Z'
         websocket_url: wss://api.tesseractpro.io/v1/realtime/websocket
         channels: ['api_quotes:{market}', 'api_candles:{market}:{timeframe}', 'api_trades:{market}', 'api_drawings:5d1e8c3a-0f2b-4a6d-8e9c-1b2a3c4d5e6f']
+    TradingAccount:
+      summary: A futures paper account
+      value:
+        id: 8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b
+        name: Breakout plan
+        broker: paper
+        market_type: futures
+        currency: USDT
+        initial_balance: 100000
+        max_leverage: 100
+        status: active
+        disabled: false
+        created_at: '2026-12-19T08:30:12Z'
+    TradingAccountList:
+      summary: A futures and a spot account
+      value:
+        data:
+          - id: 8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b
+            name: Breakout plan
+            broker: paper
+            market_type: futures
+            currency: USDT
+            initial_balance: 100000
+            max_leverage: 100
+            status: active
+            disabled: false
+            created_at: '2026-12-19T08:30:12Z'
+          - id: 1d9b7f3a-6c2e-4b8d-a0f1-4e6a8c0b2d4f
+            name: Long term
+            broker: paper
+            market_type: spot
+            currency: USDT
+            initial_balance: 25000
+            max_leverage: 1
+            status: active
+            disabled: false
+            created_at: '2026-11-02T17:45:01Z'
+    TradingBalance:
+      summary: A balance with one open position and one resting order
+      value: { account_id: 8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b, currency: USDT, available: 98478.55, locked: 1525.25, total: 100097.3 }
+    Position:
+      summary: A long position at 10x with a stop loss and a take profit
+      value:
+        account_id: 8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b
+        market: btcusdt
+        side: long
+        quantity: 0.1
+        entry_price: 101250
+        mark_price: 101873.5
+        leverage: 10
+        margin_used: 1012.5
+        liquidation_price: 96187.5
+        unrealized_pnl: 62.35
+        realized_pnl: 0
+        stop_loss: { price: 99500, order_id: 9d3f1b7e-2a4c-4d6e-8f0a-1b3c5d7e9f2a }
+        take_profit: { price: 106000, order_id: 3b5d7f9a-1c3e-4a6b-8d0f-2a4c6e8b0d1f }
+        opened_at: '2026-12-19T09:02:44.512Z'
+        updated_at: '2026-12-19T09:41:10.087Z'
+    PositionList:
+      summary: One open position
+      value:
+        data:
+          - account_id: 8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b
+            market: btcusdt
+            side: long
+            quantity: 0.1
+            entry_price: 101250
+            mark_price: 101873.5
+            leverage: 10
+            margin_used: 1012.5
+            liquidation_price: 96187.5
+            unrealized_pnl: 62.35
+            realized_pnl: 0
+            stop_loss: { price: 99500, order_id: 9d3f1b7e-2a4c-4d6e-8f0a-1b3c5d7e9f2a }
+            take_profit: { price: 106000, order_id: 3b5d7f9a-1c3e-4a6b-8d0f-2a4c6e8b0d1f }
+            opened_at: '2026-12-19T09:02:44.512Z'
+            updated_at: '2026-12-19T09:41:10.087Z'
+    Order:
+      summary: A resting buy limit at 10x
+      value:
+        id: 4f2a9c7e-1b3d-4e5f-8a6b-7c9d0e1f2a3b
+        account_id: 8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b
+        market: btcusdt
+        side: buy
+        type: limit
+        status: open
+        role: order
+        quantity: 0.05
+        price: 101000
+        stop_price: null
+        trail_amount: null
+        activation_price: null
+        time_in_force: gtc
+        post_only: false
+        reduce_only: false
+        leverage: 10
+        group_id: null
+        created_at: '2026-12-19T09:44:03.221Z'
+        updated_at: '2026-12-19T09:44:03.221Z'
+    MovedOrder:
+      summary: The buy limit moved to a lower price
+      value:
+        id: 4f2a9c7e-1b3d-4e5f-8a6b-7c9d0e1f2a3b
+        account_id: 8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b
+        market: btcusdt
+        side: buy
+        type: limit
+        status: open
+        role: order
+        quantity: 0.05
+        price: 100500
+        stop_price: null
+        trail_amount: null
+        activation_price: null
+        time_in_force: gtc
+        post_only: false
+        reduce_only: false
+        leverage: 10
+        group_id: null
+        created_at: '2026-12-19T09:44:03.221Z'
+        updated_at: '2026-12-19T09:47:19.640Z'
+    ClosingOrder:
+      summary: The market order closing a long position
+      value:
+        id: 7a1c3e5b-9d2f-4b6a-8c0e-1f3a5c7e9b2d
+        account_id: 8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b
+        market: btcusdt
+        side: sell
+        type: market
+        status: open
+        role: order
+        quantity: 0.1
+        price: null
+        stop_price: null
+        trail_amount: null
+        activation_price: null
+        time_in_force: gtc
+        post_only: false
+        reduce_only: true
+        leverage: 10
+        group_id: null
+        created_at: '2026-12-19T10:05:51.903Z'
+        updated_at: '2026-12-19T10:05:51.903Z'
+    OrderPlacement:
+      summary: A buy limit at 10x
+      value:
+        orders:
+          - id: 4f2a9c7e-1b3d-4e5f-8a6b-7c9d0e1f2a3b
+            account_id: 8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b
+            market: btcusdt
+            side: buy
+            type: limit
+            status: open
+            role: order
+            quantity: 0.05
+            price: 101000
+            stop_price: null
+            trail_amount: null
+            activation_price: null
+            time_in_force: gtc
+            post_only: false
+            reduce_only: false
+            leverage: 10
+            group_id: null
+            created_at: '2026-12-19T09:44:03.221Z'
+            updated_at: '2026-12-19T09:44:03.221Z'
+    OcoOrderPlacement:
+      summary: An OCO exit of a long position, a target and a stop
+      value:
+        orders:
+          - id: 5c8e0a2d-4f6b-4d8a-9c1e-3a5b7d9f1c3e
+            account_id: 8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b
+            market: btcusdt
+            side: sell
+            type: limit
+            status: open
+            role: order
+            quantity: 0.1
+            price: 106000
+            stop_price: null
+            trail_amount: null
+            activation_price: null
+            time_in_force: gtc
+            post_only: false
+            reduce_only: true
+            leverage: 1
+            group_id: oco-1842
+            created_at: '2026-12-19T09:50:27.410Z'
+            updated_at: '2026-12-19T09:50:27.410Z'
+          - id: 6e1b8d3a-5c7f-4a9b-b2d4-e6f8a0b1c2d3
+            account_id: 8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b
+            market: btcusdt
+            side: sell
+            type: stop
+            status: open
+            role: order
+            quantity: 0.1
+            price: null
+            stop_price: 99500
+            trail_amount: null
+            activation_price: null
+            time_in_force: gtc
+            post_only: false
+            reduce_only: true
+            leverage: 1
+            group_id: oco-1842
+            created_at: '2026-12-19T09:50:27.410Z'
+            updated_at: '2026-12-19T09:50:27.410Z'
+    OrderPage:
+      summary: Open orders, a resting limit and a position's stop loss
+      value:
+        data:
+          - id: 9d3f1b7e-2a4c-4d6e-8f0a-1b3c5d7e9f2a
+            account_id: 8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b
+            market: btcusdt
+            side: sell
+            type: stop
+            status: open
+            role: stop_loss
+            quantity: 0.1
+            price: null
+            stop_price: 99500
+            trail_amount: null
+            activation_price: null
+            time_in_force: gtc
+            post_only: false
+            reduce_only: true
+            leverage: 1
+            group_id: null
+            created_at: '2026-12-19T09:03:10.118Z'
+            updated_at: '2026-12-19T09:03:10.118Z'
+          - id: 4f2a9c7e-1b3d-4e5f-8a6b-7c9d0e1f2a3b
+            account_id: 8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b
+            market: btcusdt
+            side: buy
+            type: limit
+            status: open
+            role: order
+            quantity: 0.05
+            price: 101000
+            stop_price: null
+            trail_amount: null
+            activation_price: null
+            time_in_force: gtc
+            post_only: false
+            reduce_only: false
+            leverage: 10
+            group_id: null
+            created_at: '2026-12-19T09:44:03.221Z'
+            updated_at: '2026-12-19T09:44:03.221Z'
+        next_cursor: null
+    CancelledOrders:
+      summary: A cancelled limit order
+      value:
+        orders:
+          - id: 4f2a9c7e-1b3d-4e5f-8a6b-7c9d0e1f2a3b
+            account_id: 8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b
+            market: btcusdt
+            side: buy
+            type: limit
+            status: cancelled
+            role: order
+            quantity: 0.05
+            price: 100500
+            stop_price: null
+            trail_amount: null
+            activation_price: null
+            time_in_force: gtc
+            post_only: false
+            reduce_only: false
+            leverage: 10
+            group_id: null
+            created_at: '2026-12-19T09:44:03.221Z'
+            updated_at: '2026-12-19T09:52:40.006Z'
+    FillPage:
+      summary: The closing fill of a long position
+      value:
+        data:
+          - id: 2c7e4a9f-3d1b-4f6e-a8c2-5b7d9e0f1a3c
+            order_id: 7a1c3e5b-9d2f-4b6a-8c0e-1f3a5c7e9b2d
+            account_id: 8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b
+            market: btcusdt
+            side: sell
+            price: 102118.5
+            quantity: 0.1
+            commission: 0
+            realized_pnl: 86.85
+            leverage: 10
+            created_at: '2026-12-19T10:05:51.904Z'
+        next_cursor: null
 
   securitySchemes:
     apiKey:
@@ -1007,6 +1954,26 @@ components:
       in: header
       description: The `ETag` the change is based on; a stale tag is a `412`.
       schema: { type: string, minLength: 3, maxLength: 128 }
+    RequiredIdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Required on trading writes: a retried request with the same key
+        returns the first answer instead of trading twice; see Writes.
+        Without it the request is refused (`idempotency-key-required`).
+      schema: { type: string, minLength: 1, maxLength: 255, pattern: '^[\x21-\x7E]+$' }
+    AccountId:
+      name: account_id
+      in: path
+      required: true
+      description: A paper trading account of the caller (`TradingAccount.id`).
+      schema: { type: string, format: uuid }
+    OrderId:
+      name: order_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
 
   headers:
     Request-Id:
@@ -1141,6 +2108,56 @@ components:
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
+    TradingBadRequest:
+      description: |
+        The request is malformed (`invalid-request`), or a trading write
+        without `Idempotency-Key` (`idempotency-key-required`).
+      headers:
+        Request-Id: { $ref: '#/components/headers/Request-Id' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    TradingForbidden:
+      description: |
+        The key may not trade here. The codes of every `403`, plus
+        `trading-suspended` (Tesseract Pro suspended trading for this key)
+        and `trading-account-disabled` (Tesseract Pro disabled trading on
+        this account: orders cannot be placed, moved or closed, but they can
+        be cancelled).
+      headers:
+        Request-Id: { $ref: '#/components/headers/Request-Id' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    OrderRejected:
+      description: |
+        The order, or the change to it, is refused: `order-rejected` with
+        the problem's `reason`. Also `validation-failed` (`errors` lists each
+        field) and `idempotency-key-reused`.
+      headers:
+        Request-Id: { $ref: '#/components/headers/Request-Id' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: https://api.tesseractpro.io/problems/order-rejected
+            title: The order is rejected
+            status: 422
+            detail: A buy limit at or above the market would fill at once; use a market order to trade now.
+            instance: /v1/trading/accounts/8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b/orders
+            code: order-rejected
+            request_id: req_01JFX3K9W8Y7Z6
+            reason: limit-would-fill
+    TradingUnavailable:
+      description: |
+        Trading is switched off for maintenance (`trading-disabled`), or a
+        dependency is unavailable (`unavailable`); retry later.
+      headers:
+        Request-Id: { $ref: '#/components/headers/Request-Id' }
+        Retry-After: { $ref: '#/components/headers/Retry-After' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
 
   schemas:
     Problem:
@@ -1181,6 +2198,9 @@ components:
           description: |
             With `api-key-blocked` or `api-access-suspended`, when the block
             ends on its own; absent when it lasts until Tesseract Pro lifts it.
+        reason:
+          $ref: '#/components/schemas/OrderRejectReason'
+          description: With `order-rejected`, why the order was refused.
       example:
         type: https://api.tesseractpro.io/problems/validation-failed
         title: The request is invalid
@@ -1215,6 +2235,11 @@ components:
         - rate-limited
         - internal
         - unavailable
+        - order-rejected
+        - idempotency-key-required
+        - trading-suspended
+        - trading-account-disabled
+        - trading-disabled
 
     FieldError:
       type: object
@@ -1228,7 +2253,7 @@ components:
 
     Scope:
       type: string
-      enum: [market:read, layouts:read, layouts:write, drawings:read, drawings:write]
+      enum: [market:read, layouts:read, layouts:write, drawings:read, drawings:write, trading:read, trading:write]
 
     Timeframe:
       type: string
@@ -1303,6 +2328,12 @@ components:
         market_subscriptions_per_connection:
           type: integer
           description: Concurrent market channel subscriptions of one connection.
+        orders_per_minute:
+          type: integer
+          description: |
+            Trading writes per minute, per key; present for keys with
+            `trading:write`. They also count as writes. All of the account's
+            keys together get twice this.
 
     Market:
       type: object
@@ -1665,3 +2696,378 @@ components:
           items: { type: string }
           examples:
             - ['api_quotes:{market}', 'api_candles:{market}:{timeframe}', 'api_trades:{market}', 'api_layouts:3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f', 'api_drawings:3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f']
+
+    TradingAccount:
+      type: object
+      required: [id, name, broker, market_type, currency, initial_balance, max_leverage, status, disabled, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        broker:
+          type: string
+          description: Where orders go. `paper`, play money at live prices, is the only one. An open set.
+          enum: [paper]
+        market_type:
+          type: string
+          description: '`spot` trades at 1x; `futures` with leverage up to `max_leverage`, long or short, with margin and liquidation.'
+          enum: [spot, futures]
+        currency:
+          type: string
+          description: Currency of the balance and of profit and loss.
+          examples: [USDT]
+        initial_balance:
+          type: number
+          description: The balance the account started with, and returns to on a reset.
+        max_leverage:
+          type: integer
+          description: Highest leverage an order may use; 1 on spot accounts.
+        status:
+          type: string
+          description: |
+            `liquidated` when the account has no money and no positions left;
+            orders are refused (`account-liquidated`) until it is reset.
+          enum: [active, liquidated]
+        disabled:
+          type: boolean
+          description: |
+            Tesseract Pro disabled trading on this account: orders cannot be
+            placed, moved or closed (`trading-account-disabled`), but they can
+            be cancelled.
+        created_at: { type: string, format: date-time }
+
+    TradingAccountCreate:
+      type: object
+      additionalProperties: false
+      required: [name, market_type]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        market_type:
+          type: string
+          enum: [spot, futures]
+        initial_balance:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 1000000000
+          default: 100000
+          description: Starting balance in USDT.
+
+    TradingAccountList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/TradingAccount' }
+
+    TradingBalance:
+      type: object
+      required: [account_id, currency, available, locked, total]
+      properties:
+        account_id: { type: string, format: uuid }
+        currency: { type: string, examples: [USDT] }
+        available:
+          type: number
+          description: Money free for new orders. Below zero when open losses exceed it.
+        locked:
+          type: number
+          description: Margin held by open positions and reserved by resting orders.
+        total:
+          type: number
+          description: Equity, `available + locked` plus the open profit or loss of the positions.
+
+    PositionExit:
+      type: object
+      required: [price, order_id]
+      properties:
+        price: { type: number }
+        order_id:
+          type: string
+          format: uuid
+          description: The order that closes the position at this price (listed with the open orders).
+
+    Position:
+      type: object
+      required: [account_id, market, side, quantity, entry_price, mark_price, leverage, margin_used, liquidation_price, unrealized_pnl, realized_pnl, stop_loss, take_profit, opened_at, updated_at]
+      properties:
+        account_id: { type: string, format: uuid }
+        market: { $ref: '#/components/schemas/MarketId' }
+        side:
+          type: string
+          enum: [long, short]
+        quantity:
+          type: number
+          description: Size in the market's base currency.
+        entry_price:
+          type: number
+          description: Average price of the fills that opened and grew the position.
+        mark_price:
+          type: number
+          description: The live price the profit or loss is calculated with.
+        leverage: { type: number }
+        margin_used:
+          type: number
+          description: |
+            The position's own (isolated) margin, its initial margin. Its
+            effective margin is `margin_used + unrealized_pnl`; a margin
+            warning comes when that falls to 62.5% of `margin_used`, and the
+            position is liquidated at 50%.
+        liquidation_price:
+          type: number
+          description: The mark price at which the position is liquidated.
+        unrealized_pnl:
+          type: number
+          description: Open profit or loss at `mark_price`.
+        realized_pnl:
+          type: number
+          description: Profit or loss already realized by reducing the position.
+        stop_loss:
+          oneOf:
+            - $ref: '#/components/schemas/PositionExit'
+            - type: 'null'
+        take_profit:
+          oneOf:
+            - $ref: '#/components/schemas/PositionExit'
+            - type: 'null'
+        opened_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    PositionList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Position' }
+
+    PositionUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        stop_loss_price:
+          type: [number, 'null']
+          exclusiveMinimum: 0
+          description: The stop loss price; `null` removes the stop loss.
+        take_profit_price:
+          type: [number, 'null']
+          exclusiveMinimum: 0
+          description: The take profit price; `null` removes the take profit.
+
+    OrderSide:
+      type: string
+      enum: [buy, sell]
+
+    TimeInForce:
+      type: string
+      description: |
+        `gtc` (good till cancelled) rests until it fills or is cancelled.
+        `ioc` (immediate or cancel) and `fok` (fill or kill) fill at once or
+        are cancelled; as every order fills completely in one fill, the two
+        behave the same.
+      enum: [gtc, ioc, fok]
+
+    Leverage:
+      type: integer
+      enum: [1, 2, 3, 5, 10, 20, 50, 75, 100]
+
+    Order:
+      type: object
+      required: [id, account_id, market, side, type, status, role, quantity, price, stop_price, trail_amount, activation_price, time_in_force, post_only, reduce_only, leverage, group_id, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        market: { $ref: '#/components/schemas/MarketId' }
+        side: { $ref: '#/components/schemas/OrderSide' }
+        type:
+          type: string
+          description: The order's type. An `oco` placement becomes a `limit` and a `stop` order with the same `group_id`.
+          enum: [market, limit, stop, stop_limit, trailing_stop]
+        status:
+          type: string
+          description: |
+            `pending` and `open` orders are working (open orders); `filled`,
+            `cancelled`, `rejected` and `expired` are final (order history).
+            An `ioc` or `fok` order that cannot fill at once ends `cancelled`.
+          enum: [pending, open, filled, cancelled, rejected, expired]
+        role:
+          type: string
+          description: |
+            `order`: placed by its owner. `stop_loss` and `take_profit`: a
+            position's stop loss or take profit (`updatePosition`).
+            `liquidation`: placed by Tesseract Pro to liquidate a position.
+          enum: [order, stop_loss, take_profit, liquidation]
+        quantity: { type: number }
+        price:
+          type: [number, 'null']
+          description: Limit price.
+        stop_price:
+          type: [number, 'null']
+          description: Trigger price of a stop or stop limit order.
+        trail_amount:
+          type: [number, 'null']
+          description: Trailing distance of a trailing stop, in price.
+        activation_price:
+          type: [number, 'null']
+          description: Price at which a trailing stop starts trailing.
+        time_in_force: { $ref: '#/components/schemas/TimeInForce' }
+        post_only: { type: boolean }
+        reduce_only: { type: boolean }
+        leverage: { type: number }
+        group_id:
+          type: [string, 'null']
+          description: |
+            Orders with the same group are cancelled together: the two
+            orders of an `oco`, or a position's stop loss and take profit.
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    OrderCreate:
+      type: object
+      additionalProperties: false
+      required: [market, side, type, quantity]
+      description: See `placeOrder` for the fields each type needs.
+      properties:
+        market: { $ref: '#/components/schemas/MarketId' }
+        side: { $ref: '#/components/schemas/OrderSide' }
+        type:
+          type: string
+          enum: [market, limit, stop, stop_limit, oco, trailing_stop]
+        quantity:
+          type: number
+          exclusiveMinimum: 0
+          description: In the market's base currency; a whole multiple of `lot_size`, at least `min_quantity`.
+        price:
+          type: number
+          exclusiveMinimum: 0
+          description: Limit price (`limit`, `stop_limit`, `oco`).
+        stop_price:
+          type: number
+          exclusiveMinimum: 0
+          description: Trigger price (`stop`, `stop_limit`, `oco`).
+        trail_amount:
+          type: number
+          exclusiveMinimum: 0
+          description: Trailing distance in price (`trailing_stop`).
+        activation_price:
+          type: number
+          exclusiveMinimum: 0
+          description: Price at which a `trailing_stop` starts trailing; without it, at once.
+        time_in_force:
+          $ref: '#/components/schemas/TimeInForce'
+          description: '`ioc` and `fok` with `limit` orders only. Default `gtc`.'
+        post_only:
+          type: boolean
+          default: false
+          description: With `limit` orders only, and not with `ioc` or `fok`.
+        reduce_only:
+          type: boolean
+          default: false
+        leverage:
+          $ref: '#/components/schemas/Leverage'
+          description: Up to the account's `max_leverage`. Default 1.
+
+    OrderUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        price: { type: number, exclusiveMinimum: 0 }
+        stop_price: { type: number, exclusiveMinimum: 0 }
+        activation_price: { type: number, exclusiveMinimum: 0 }
+
+    OrderPlacement:
+      type: object
+      required: [orders]
+      properties:
+        orders:
+          type: array
+          description: The new order; for an `oco` its limit order, then its stop order.
+          minItems: 1
+          maxItems: 2
+          items: { $ref: '#/components/schemas/Order' }
+
+    OrderPage:
+      type: object
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Order' }
+        next_cursor: { $ref: '#/components/schemas/NextCursor' }
+
+    CancelledOrders:
+      type: object
+      required: [orders]
+      properties:
+        orders:
+          type: array
+          description: The cancelled order first, then the other orders of its group that were cancelled with it.
+          minItems: 1
+          items: { $ref: '#/components/schemas/Order' }
+
+    Fill:
+      type: object
+      required: [id, order_id, account_id, market, side, price, quantity, commission, realized_pnl, leverage, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        order_id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        market: { $ref: '#/components/schemas/MarketId' }
+        side: { $ref: '#/components/schemas/OrderSide' }
+        price: { type: number }
+        quantity:
+          type: number
+          description: The order's whole quantity; orders fill in one fill.
+        commission:
+          type: number
+          description: Fee charged; paper accounts charge none.
+        realized_pnl:
+          type: number
+          description: Profit or loss this fill realized by reducing or closing a position; 0 for a fill that only opened or grew one.
+        leverage: { type: number }
+        created_at: { type: string, format: date-time }
+
+    FillPage:
+      type: object
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Fill' }
+        next_cursor: { $ref: '#/components/schemas/NextCursor' }
+
+    OrderRejectReason:
+      type: string
+      description: |
+        Why an order or a change to it was refused. New reasons may be added
+        within v1.
+
+        | Reason | Meaning |
+        |---|---|
+        | `market-closed` | a `market`, `ioc` or `fok` order, or a close, while the market is closed |
+        | `insufficient-margin` | `available` does not cover the margin the order needs |
+        | `limit-would-fill` | a buy limit at or above the market, or a sell limit at or below it |
+        | `stop-would-trigger` | a stop the market has already passed |
+        | `post-only-would-fill` | a `post_only` order that would fill at once |
+        | `price-not-on-tick` | a price or `trail_amount` that is not a whole multiple of the market's tick |
+        | `quantity-not-on-lot` | a quantity that is not a whole multiple of the market's `lot_size` |
+        | `quantity-below-min` | a quantity below the market's `min_quantity` |
+        | `reduce-only-would-increase` | a `reduce_only` order that would open or grow a position |
+        | `oco-invalid-prices` | an `oco` whose limit and stop are not on either side of the market |
+        | `invalid-leverage` | leverage above the account's `max_leverage` |
+        | `account-liquidated` | the account is liquidated; reset it to trade again |
+        | `order-not-live` | the order already filled, was rejected or expired |
+      enum:
+        - market-closed
+        - insufficient-margin
+        - limit-would-fill
+        - stop-would-trigger
+        - post-only-would-fill
+        - price-not-on-tick
+        - quantity-not-on-lot
+        - quantity-below-min
+        - reduce-only-would-increase
+        - oco-invalid-prices
+        - invalid-leverage
+        - account-liquidated
+        - order-not-live

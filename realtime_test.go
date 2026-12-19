@@ -330,3 +330,107 @@ func TestRealtimeUnsubscribe(t *testing.T) {
 		t.Errorf("unsubscribed handler got %d events", len(quotes.events))
 	}
 }
+
+func TestRealtimeTradingChannels(t *testing.T) {
+	srv, rs, rt := realtimeSetup(t, nil)
+	ctx := context.Background()
+
+	orders := newCollector[OrderEvent]()
+	ordersSub, err := rt.Orders(ctx, orders.handlers())
+	if err != nil {
+		t.Fatal(err)
+	}
+	fills := newCollector[FillEvent]()
+	fillsSub, err := rt.Fills(ctx, fills.handlers())
+	if err != nil {
+		t.Fatal(err)
+	}
+	positions := newCollector[PositionEvent]()
+	positionsSub, err := rt.Positions(ctx, positions.handlers())
+	if err != nil {
+		t.Fatal(err)
+	}
+	accounts := newCollector[TradingAccountEvent]()
+	accountsSub, err := rt.TradingAccounts(ctx, accounts.handlers())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for sub, want := range map[*Subscription]string{
+		ordersSub: "api_orders:", fillsSub: "api_fills:", positionsSub: "api_positions:", accountsSub: "api_trading_accounts:",
+	} {
+		if sub.Channel() != want+testUserID {
+			t.Errorf("channel %s, want %s%s", sub.Channel(), want, testUserID)
+		}
+	}
+	if n := len(srv.Requests("getMe")); n != 1 {
+		t.Errorf("GET /me called %d times, want once", n)
+	}
+
+	rs.Publish(ordersSub.Channel(), fixture(t, "OrderEnvelope"))
+	rs.Publish(fillsSub.Channel(), fixture(t, "FillEnvelope"))
+	for _, name := range []string{"PositionsEnvelope", "PositionClosedEnvelope", "MarginWarningEnvelope"} {
+		rs.Publish(positionsSub.Channel(), fixture(t, name))
+	}
+	for _, name := range []string{"BalanceEnvelope", "TradingAccountEnvelope.created", "TradingAccountEnvelope", "TradingAccountDeletedEnvelope"} {
+		rs.Publish(accountsSub.Channel(), fixture(t, name))
+	}
+
+	orders.wait(t, "order event", func(c *collector[OrderEvent]) bool { return len(c.events) == 1 })
+	if o := orders.events[0].Order; o.ID != testOrderID || o.Status != OrderOpen || orders.events[0].OccurredAt.IsZero() {
+		t.Errorf("order event %+v", orders.events[0])
+	}
+	fills.wait(t, "fill", func(c *collector[FillEvent]) bool { return len(c.events) == 1 })
+	if f := fills.events[0].Fill; f.Side != Sell || f.RealizedPnL != 86.85 {
+		t.Errorf("fill %+v", f)
+	}
+	positions.wait(t, "3 position events", func(c *collector[PositionEvent]) bool { return len(c.events) == 3 })
+	pu, ok1 := positions.events[0].(*PositionsUpdated)
+	pc, ok2 := positions.events[1].(*PositionClosed)
+	mw, ok3 := positions.events[2].(*MarginWarning)
+	if !ok1 || !ok2 || !ok3 {
+		t.Fatalf("events %T %T %T", positions.events[0], positions.events[1], positions.events[2])
+	}
+	if len(pu.Positions) != 1 || pu.Positions[0].TakeProfit != nil || pc.Reason != CloseTakeProfit || mw.MarginRatio != 0.61 {
+		t.Errorf("positions %+v closed %+v warning %+v", pu, pc, mw)
+	}
+	accounts.wait(t, "4 account events", func(c *collector[TradingAccountEvent]) bool { return len(c.events) == 4 })
+	bal, ok1 := accounts.events[0].(*BalanceUpdated)
+	created, ok2 := accounts.events[1].(*TradingAccountCreated)
+	updated, ok3 := accounts.events[2].(*TradingAccountUpdated)
+	deleted, ok4 := accounts.events[3].(*TradingAccountDeleted)
+	if !ok1 || !ok2 || !ok3 || !ok4 {
+		t.Fatalf("events %T %T %T %T", accounts.events[0], accounts.events[1], accounts.events[2], accounts.events[3])
+	}
+	if bal.Balance.Available != 98478.55 || created.Origin.Source != OriginAPI || updated.Account.Status != TradingAccountActive || deleted.AccountID == "" {
+		t.Errorf("balance %+v created %+v updated %+v deleted %+v", bal, created, updated, deleted)
+	}
+	if len(orders.errs)+len(fills.errs)+len(positions.errs)+len(accounts.errs) != 0 {
+		t.Errorf("errors: %v %v %v %v", orders.errs, fills.errs, positions.errs, accounts.errs)
+	}
+}
+
+func TestRealtimeTradingChannelsResyncOnSubscribeAndReconnect(t *testing.T) {
+	_, rs, rt := realtimeSetup(t, nil)
+	fills := newCollector[FillEvent]()
+	sub, err := rt.Fills(context.Background(), fills.handlers())
+	if err != nil {
+		t.Fatal(err)
+	}
+	fills.wait(t, "resync once subscribed", func(c *collector[FillEvent]) bool { return c.resyncs == 1 })
+	rs.DropConnections()
+	fills.wait(t, "resync after the reconnect", func(c *collector[FillEvent]) bool { return c.resyncs == 2 })
+	if !rs.WaitSubscribes(sub.Channel(), 2, waitFor) {
+		t.Fatal("not resubscribed")
+	}
+	rs.Publish(sub.Channel(), fixture(t, "FillEnvelope"))
+	fills.wait(t, "fill after resubscribe", func(c *collector[FillEvent]) bool { return len(c.events) == 1 })
+}
+
+func TestRealtimeTradingChannelRefused(t *testing.T) {
+	_, rs, rt := realtimeSetup(t, nil)
+	rs.Refuse("api_orders:", CodePermissionDenied, "permission denied")
+	_, err := rt.Orders(context.Background(), newCollector[OrderEvent]().handlers())
+	if !errors.Is(err, ErrPermissionDenied) {
+		t.Fatalf("%T %v", err, err)
+	}
+}

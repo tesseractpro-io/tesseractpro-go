@@ -1,8 +1,8 @@
 # Tesseract Pro Go client
 
 The official Go client for the [Tesseract Pro](https://tesseractpro.io) public API: market data,
-layouts, charts and drawings over REST, and realtime quotes, candles, trades and account events
-over WebSocket.
+layouts, charts, drawings and paper trading over REST, and realtime quotes, candles, trades,
+account and trading events over WebSocket.
 
 - Every call takes a `context.Context`.
 - Lists come as pages and as `iter.Seq2` iterators that follow the cursors for you.
@@ -16,7 +16,7 @@ over WebSocket.
 > app or a repository. Keys are created in Tesseract Pro under **Settings → API keys** and work
 > while the account is on the Pro plan.
 
-**Status**: 0.x, built against version `1.0.0-draft.2` of the API contract (`spec/VERSION`).
+**Status**: 0.x, built against version `1.0.0-draft.4` of the API contract (`spec/VERSION`).
 Requires Go 1.23 or later.
 
 ## Install
@@ -113,6 +113,10 @@ Method names follow the `operationId`s of the API.
 | `client.Layouts.Charts` | `Get`, `Update` | `layouts:read`, `layouts:write` |
 | `client.DrawingTools` | `List` | `drawings:read` |
 | `client.Drawings` | `List`, `ListAll`, `Create`, `Get`, `Update`, `Delete` | `drawings:read`, `drawings:write` |
+| `client.Trading.Accounts` | `List`, `Create`, `Get`, `Delete`, `Reset`, `Balance` | `trading:read`, `trading:write` |
+| `client.Trading.Positions` | `List`, `Get`, `Update`, `Close` | `trading:read`, `trading:write` |
+| `client.Trading.Orders` | `List`, `ListAll`, `Place`, `Get`, `Modify`, `Cancel` | `trading:read`, `trading:write` |
+| `client.Trading.Fills` | `List`, `ListAll` | `trading:read` |
 | `client.Realtime` | `CreateToken`, `Connect` | any |
 
 Market-data times (`Candle.Time`, `Trade.Time`, `Point.Time`) are Unix epoch milliseconds, as in
@@ -125,6 +129,70 @@ chart, err := client.Layouts.Charts.Update(ctx, layoutID, chartID, tesseractpro.
 	Timeframe: tesseractpro.Ptr(tesseractpro.Timeframe("4h")),
 })
 ```
+
+## Paper trading
+
+Paper trading uses play money at live prices; nothing reaches a real broker. Reading needs the
+`trading:read` scope; placing, moving and cancelling orders, setting stop losses and take
+profits, closing positions and creating, resetting and deleting accounts need `trading:write`,
+which a key only has when its owner chose it explicitly.
+
+```go
+market, err := client.Markets.Get(ctx, "btcusdt")
+// …
+// Quantities must be on the market's lot size and prices on its tick; the API
+// refuses anything else and never rounds. Size the order at 1,000 USDT:
+price, err := tesseractpro.RoundToTick(95000, market.Precision)
+quantity, err := tesseractpro.QuantityFromAmount(1000, price, *market.LotSize)
+orders, err := client.Trading.Orders.Place(ctx, accountID, tesseractpro.OrderCreate{
+	Market:   "btcusdt",
+	Side:     tesseractpro.Buy,
+	Type:     tesseractpro.OrderTypeLimit,
+	Quantity: quantity,
+	Price:    &price,
+	Leverage: 10,
+})
+var rejected *tesseractpro.OrderRejectedError
+if errors.As(err, &rejected) {
+	fmt.Println("refused:", rejected.Reason) // such as tesseractpro.ReasonInsufficientMargin
+}
+order := orders[0]
+
+// Move it, then cancel it.
+_, err = client.Trading.Orders.Modify(ctx, accountID, order.ID, tesseractpro.OrderUpdate{Price: tesseractpro.Ptr(94500.0)})
+cancelled, err := client.Trading.Orders.Cancel(ctx, accountID, order.ID)
+
+// Protect a position, move only its stop loss, remove its take profit, close it.
+_, err = client.Trading.Positions.Update(ctx, accountID, "btcusdt", tesseractpro.PositionUpdate{
+	StopLossPrice:   tesseractpro.Ptr(99500.0),
+	TakeProfitPrice: tesseractpro.Ptr(106000.0),
+})
+_, err = client.Trading.Positions.Update(ctx, accountID, "btcusdt", tesseractpro.PositionUpdate{StopLossPrice: tesseractpro.Ptr(100200.0)})
+_, err = client.Trading.Positions.Update(ctx, accountID, "btcusdt", tesseractpro.PositionUpdate{RemoveTakeProfit: true})
+closing, err := client.Trading.Positions.Close(ctx, accountID, "btcusdt")
+```
+
+- Every trading `POST` (`Orders.Place`, `Positions.Close`, `Accounts.Create`, `Accounts.Reset`)
+  carries an `Idempotency-Key`, a random UUIDv4 unless `WithIdempotencyKey` sets one, reused when
+  the request is retried, so a retried order is placed once.
+- An `oco` order places a limit and a stop order with the same `GroupID`; `Place` returns both,
+  the limit order first. Cancelling one order of a group cancels the group, and `Cancel` returns
+  every order it cancelled, the requested one first.
+- `Positions.Close` answers with the closing market order, which fills at the next live price;
+  a position that is already gone is a `*NotFoundError`. To close part of a position, place an
+  order on the other side with `ReduceOnly`.
+- Sizing as the Trading panel does it, each returning an error for a value that is not
+  positive:
+
+  | Helper | Result |
+  |---|---|
+  | `QuantityFromAmount(amount, price, lotSize)` | `floor(amount / price / lotSize) × lotSize`; 0 below one lot, so compare with `MinQuantity` |
+  | `RoundToTick(price, precision)` | the nearest tick `10^-precision`, halfway rounding up |
+  | `RequiredMargin(quantity, price, leverage)` | `quantity × price / leverage`, the margin an order reserves |
+  | `EstimatedLiquidationPrice(side, entry, leverage)` | long `entry × (1 − 0.5 / leverage)`, short `entry × (1 + 0.5 / leverage)` |
+
+- Trading writes spend their own budget, `Me.RateLimits.OrdersPerMinute`, on top of the write
+  budget.
 
 ## Pagination
 
@@ -149,7 +217,7 @@ Every non-2xx response becomes a typed error that wraps `*tesseractpro.APIError`
 
 | Error | Codes |
 |---|---|
-| `*BadRequestError` | `invalid-request` |
+| `*BadRequestError` | `invalid-request`, `idempotency-key-required` |
 | `*AuthenticationError` | `unauthenticated`, `invalid-api-key`, `api-key-expired` |
 | `*PlanRequiredError` | `plan-required` |
 | `*PermissionError` (with `Scope`) | `insufficient-scope`, `api-key-blocked`, `api-access-suspended`, `account-blocked` |
@@ -158,7 +226,16 @@ Every non-2xx response becomes a typed error that wraps `*tesseractpro.APIError`
 | `*PreconditionFailedError` (with `CurrentETag`) | `precondition-failed` |
 | `*ValidationError` (with `Errors`) | `validation-failed`, `unsupported-timeframe`, `idempotency-key-reused` |
 | `*RateLimitError` (with `RetryAfter`) | `rate-limited` |
-| `*ServerError` | `internal`, `unavailable`, other 5xx |
+| `*ServerError` (with `RetryAfter`) | `internal`, `unavailable`, other 5xx |
+
+Paper trading adds errors for its own codes; each also matches the family it belongs to:
+
+| Error | Also | Codes |
+|---|---|---|
+| `*OrderRejectedError` (with `Reason`) | `*ValidationError` | `order-rejected` |
+| `*TradingSuspendedError` | `*PermissionError` | `trading-suspended`: no trading writes with this key; reads keep working |
+| `*TradingAccountDisabledError` | `*PermissionError` | `trading-account-disabled`: orders on this account cannot be placed, moved or closed; they can be cancelled |
+| `*TradingDisabledError` | `*ServerError` | `trading-disabled`: trading is switched off for maintenance, returned once the retries are used up |
 
 ```go
 _, err := client.Drawings.Create(ctx, layoutID, drawing)
@@ -213,6 +290,10 @@ token before it expires. Subscriptions are typed:
 | `rt.Trades(ctx, market, h)` | `api_trades:<market>` | `TradesEvent` |
 | `rt.Layouts(ctx, h)` | `api_layouts:<user_id>` | `LayoutEvent`: `*LayoutCreated`, `*LayoutUpdated`, `*LayoutDeleted` |
 | `rt.Drawings(ctx, h)` | `api_drawings:<user_id>` | `DrawingEvent`: `*DrawingCreated`, `*DrawingUpdated`, `*DrawingDeleted`, `*DrawingsCleared` |
+| `rt.Orders(ctx, h)` | `api_orders:<user_id>` | `OrderEvent` |
+| `rt.Fills(ctx, h)` | `api_fills:<user_id>` | `FillEvent` |
+| `rt.Positions(ctx, h)` | `api_positions:<user_id>` | `PositionEvent`: `*PositionsUpdated`, `*PositionClosed`, `*MarginWarning` |
+| `rt.TradingAccounts(ctx, h)` | `api_trading_accounts:<user_id>` | `TradingAccountEvent`: `*BalanceUpdated`, `*TradingAccountCreated`, `*TradingAccountUpdated`, `*TradingAccountDeleted` |
 
 ```go
 _, err = rt.Drawings(ctx, tesseractpro.Handlers[tesseractpro.DrawingEvent]{
@@ -235,8 +316,14 @@ _, err = rt.Drawings(ctx, tesseractpro.Handlers[tesseractpro.DrawingEvent]{
   it: `errors.Is(err, tesseractpro.ErrPermissionDenied)` (code 103, the key may not read the
   channel) or `errors.Is(err, tesseractpro.ErrSubscriptionLimit)` (code 1429, too many market
   subscriptions).
-- After a reconnect, account channels recover the events they missed. When they cannot, and
-  after every reconnect of a market channel (they keep no history), `OnResync` is called.
+- After a reconnect, layout and drawing channels recover the events they missed. When they
+  cannot, and after every reconnect of a market or trading channel (they keep no history),
+  `OnResync` is called. Trading channels also call `OnResync` once first subscribed: read the
+  accounts, balances, positions, open orders or fills you track over REST there, so the events
+  from then on apply to them.
+- The four trading channels are in the contract but not served yet (marked `x-unreleased` in
+  `spec/asyncapi.yaml`): until they are, subscribing fails with realtime error 102 (unknown
+  channel). Paper trading over REST works.
 - Event types this version does not know are skipped.
 - Handlers run one at a time on the connection's goroutine; keep them short.
 - `rt.Done()` is closed when the connection ends for good; `rt.Err()` says why, for example an
@@ -260,6 +347,9 @@ tf, err = tesseractpro.ParseTimeframe("1D")
 | [`examples/draw`](examples/draw) | Draw a trend line on a layout's chart. |
 | [`examples/watch-drawings`](examples/watch-drawings) | Print drawing changes made in the app or through the API. |
 | [`examples/quotes`](examples/quotes) | Stream the quotes of three markets. |
+| [`examples/orders`](examples/orders) | Place a paper limit order, move it, cancel it, and show a refused order with its reason. |
+| [`examples/position`](examples/position) | Open a paper position, set its stop loss and take profit, move the stop loss, close it. |
+| [`examples/watch-fills`](examples/watch-fills) | Print fills and closed positions live, reading the latest fills over REST once subscribed and after a gap. |
 
 ```sh
 export TESSERACTPRO_API_KEY=tpro_…

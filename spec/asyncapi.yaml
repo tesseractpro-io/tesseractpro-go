@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Tesseract Pro Public Realtime API
-  version: 1.0.0-draft.2
+  version: 1.0.0-draft.4
   description: |
     Realtime channels of the Tesseract Pro public API, version 1. The REST
     API is specified in the companion OpenAPI document, served next to this
@@ -50,6 +50,11 @@ info:
       the Tesseract Pro client libraries signal this with a resync event.
     - Events of changes made in the app and through the API are the same;
       `origin` tells them apart.
+    - Trading channels (`api_orders`, `api_fills`, `api_positions`,
+      `api_trading_accounts`) keep no history either: after every subscribe
+      and resubscribe a client re-reads the accounts, balances, positions,
+      open orders and fills over REST. Channels marked unreleased are not
+      served yet.
   license:
     name: Proprietary API; client libraries MIT
     url: https://tesseractpro.io/terms
@@ -136,6 +141,65 @@ channels:
       drawingDeleted: { $ref: '#/components/messages/drawingDeleted' }
       drawingsCleared: { $ref: '#/components/messages/drawingsCleared' }
 
+  orders:
+    address: 'api_orders:{user_id}'
+    title: Order events of the key's owner
+    description: |
+      Every change of an order of any of the owner's paper trading
+      accounts, made in the app, through the API or by Tesseract Pro (a
+      fill, a position's stop loss, take profit or liquidation): placed,
+      moved, filled, cancelled, rejected, expired. Each event carries the
+      whole order. Only the key's own user id is accepted. Scope
+      `trading:read`.
+    parameters:
+      user_id: { $ref: '#/components/parameters/user_id' }
+    messages:
+      orderUpdated: { $ref: '#/components/messages/orderUpdated' }
+
+  fills:
+    address: 'api_fills:{user_id}'
+    title: Fills of the key's owner
+    description: |
+      Every fill on any of the owner's paper trading accounts. Only the
+      key's own user id is accepted. Scope `trading:read`.
+    parameters:
+      user_id: { $ref: '#/components/parameters/user_id' }
+    messages:
+      fill: { $ref: '#/components/messages/fill' }
+
+  positions:
+    address: 'api_positions:{user_id}'
+    title: Position events of the key's owner
+    description: |
+      `positions`: all open positions of one account, after every change and
+      at most 4 times a second while only their mark prices move.
+      `position.closed`: a position closed, with the reason.
+      `margin.warning`: a position is close to liquidation. Only the key's
+      own user id is accepted. Scope `trading:read`.
+    parameters:
+      user_id: { $ref: '#/components/parameters/user_id' }
+    messages:
+      positions: { $ref: '#/components/messages/positions' }
+      positionClosed: { $ref: '#/components/messages/positionClosed' }
+      marginWarning: { $ref: '#/components/messages/marginWarning' }
+
+  tradingAccounts:
+    address: 'api_trading_accounts:{user_id}'
+    title: Paper trading account events of the key's owner
+    description: |
+      `balance`: an account's balance, after every change and at most 4
+      times a second while only open profit or loss moves.
+      `trading_account.created`, `trading_account.updated` (reset,
+      liquidated, disabled or enabled) and `trading_account.deleted`. Only
+      the key's own user id is accepted. Scope `trading:read`.
+    parameters:
+      user_id: { $ref: '#/components/parameters/user_id' }
+    messages:
+      balance: { $ref: '#/components/messages/balance' }
+      tradingAccountCreated: { $ref: '#/components/messages/tradingAccountCreated' }
+      tradingAccountUpdated: { $ref: '#/components/messages/tradingAccountUpdated' }
+      tradingAccountDeleted: { $ref: '#/components/messages/tradingAccountDeleted' }
+
 operations:
   receiveQuotes:
     action: receive
@@ -177,6 +241,43 @@ operations:
       - $ref: '#/channels/drawings/messages/drawingUpdated'
       - $ref: '#/channels/drawings/messages/drawingDeleted'
       - $ref: '#/channels/drawings/messages/drawingsCleared'
+  receiveOrderEvents:
+    action: receive
+    x-scope: trading:read
+    x-unreleased: true
+    channel: { $ref: '#/channels/orders' }
+    summary: Receive order changes.
+    messages:
+      - $ref: '#/channels/orders/messages/orderUpdated'
+  receiveFills:
+    action: receive
+    x-scope: trading:read
+    x-unreleased: true
+    channel: { $ref: '#/channels/fills' }
+    summary: Receive fills.
+    messages:
+      - $ref: '#/channels/fills/messages/fill'
+  receivePositionEvents:
+    action: receive
+    x-scope: trading:read
+    x-unreleased: true
+    channel: { $ref: '#/channels/positions' }
+    summary: Receive positions, closes and margin warnings.
+    messages:
+      - $ref: '#/channels/positions/messages/positions'
+      - $ref: '#/channels/positions/messages/positionClosed'
+      - $ref: '#/channels/positions/messages/marginWarning'
+  receiveTradingAccountEvents:
+    action: receive
+    x-scope: trading:read
+    x-unreleased: true
+    channel: { $ref: '#/channels/tradingAccounts' }
+    summary: Receive balances and paper trading account changes.
+    messages:
+      - $ref: '#/channels/tradingAccounts/messages/balance'
+      - $ref: '#/channels/tradingAccounts/messages/tradingAccountCreated'
+      - $ref: '#/channels/tradingAccounts/messages/tradingAccountUpdated'
+      - $ref: '#/channels/tradingAccounts/messages/tradingAccountDeleted'
 
 components:
   securitySchemes:
@@ -377,6 +478,196 @@ components:
               market: btcusdt
               timeframe: 1h
               deleted_count: 4
+    orderUpdated:
+      name: order.updated
+      title: Order changed
+      payload:
+        $ref: '#/components/schemas/OrderEnvelope'
+      examples:
+        - payload:
+            type: order.updated
+            v: 1
+            data:
+              occurred_at: '2026-12-19T09:44:03.221Z'
+              order:
+                id: 4f2a9c7e-1b3d-4e5f-8a6b-7c9d0e1f2a3b
+                account_id: 8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b
+                market: btcusdt
+                side: buy
+                type: limit
+                status: open
+                role: order
+                quantity: 0.05
+                price: 101000
+                stop_price: null
+                trail_amount: null
+                activation_price: null
+                time_in_force: gtc
+                post_only: false
+                reduce_only: false
+                leverage: 10
+                group_id: null
+                created_at: '2026-12-19T09:44:03.221Z'
+                updated_at: '2026-12-19T09:44:03.221Z'
+    fill:
+      name: fill
+      title: Fill
+      payload:
+        $ref: '#/components/schemas/FillEnvelope'
+      examples:
+        - payload:
+            type: fill
+            v: 1
+            data:
+              occurred_at: '2026-12-19T10:05:51.904Z'
+              fill:
+                id: 2c7e4a9f-3d1b-4f6e-a8c2-5b7d9e0f1a3c
+                order_id: 7a1c3e5b-9d2f-4b6a-8c0e-1f3a5c7e9b2d
+                account_id: 8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b
+                market: btcusdt
+                side: sell
+                price: 102118.5
+                quantity: 0.1
+                commission: 0
+                realized_pnl: 86.85
+                leverage: 10
+                created_at: '2026-12-19T10:05:51.904Z'
+    positions:
+      name: positions
+      title: Open positions of an account
+      payload:
+        $ref: '#/components/schemas/PositionsEnvelope'
+      examples:
+        - payload:
+            type: positions
+            v: 1
+            data:
+              occurred_at: '2026-12-19T09:41:10.087Z'
+              account_id: 8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b
+              positions:
+                - account_id: 8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b
+                  market: btcusdt
+                  side: long
+                  quantity: 0.1
+                  entry_price: 101250
+                  mark_price: 101873.5
+                  leverage: 10
+                  margin_used: 1012.5
+                  liquidation_price: 96187.5
+                  unrealized_pnl: 62.35
+                  realized_pnl: 0
+                  stop_loss: { price: 99500, order_id: 9d3f1b7e-2a4c-4d6e-8f0a-1b3c5d7e9f2a }
+                  take_profit: null
+                  opened_at: '2026-12-19T09:02:44.512Z'
+                  updated_at: '2026-12-19T09:41:10.087Z'
+    positionClosed:
+      name: position.closed
+      title: Position closed
+      payload:
+        $ref: '#/components/schemas/PositionClosedEnvelope'
+      examples:
+        - payload:
+            type: position.closed
+            v: 1
+            data:
+              occurred_at: '2026-12-19T10:05:51.904Z'
+              account_id: 8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b
+              market: btcusdt
+              side: long
+              quantity: 0.1
+              entry_price: 101250
+              exit_price: 102118.5
+              realized_pnl: 86.85
+              leverage: 10
+              reason: take_profit
+              fill_id: 2c7e4a9f-3d1b-4f6e-a8c2-5b7d9e0f1a3c
+    marginWarning:
+      name: margin.warning
+      title: Margin warning
+      payload:
+        $ref: '#/components/schemas/MarginWarningEnvelope'
+      examples:
+        - payload:
+            type: margin.warning
+            v: 1
+            data:
+              occurred_at: '2026-12-19T11:12:30.550Z'
+              account_id: 8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b
+              market: btcusdt
+              side: long
+              margin_ratio: 0.61
+              liquidation_price: 96187.5
+    balance:
+      name: balance
+      title: Balance of an account
+      payload:
+        $ref: '#/components/schemas/BalanceEnvelope'
+      examples:
+        - payload:
+            type: balance
+            v: 1
+            data:
+              occurred_at: '2026-12-19T09:41:10.087Z'
+              balance: { account_id: 8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b, currency: USDT, available: 98478.55, locked: 1525.25, total: 100097.3 }
+    tradingAccountCreated:
+      name: trading_account.created
+      title: Paper trading account created
+      payload:
+        $ref: '#/components/schemas/TradingAccountEnvelope'
+      examples:
+        - payload:
+            type: trading_account.created
+            v: 1
+            data:
+              origin: { source: api, key_id: 9b1f7e0a-4c2d-4e8f-a1b3-c5d7e9f1a2b4 }
+              occurred_at: '2026-12-19T08:30:12Z'
+              account:
+                id: 8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b
+                name: Breakout plan
+                broker: paper
+                market_type: futures
+                currency: USDT
+                initial_balance: 100000
+                max_leverage: 100
+                status: active
+                disabled: false
+                created_at: '2026-12-19T08:30:12Z'
+    tradingAccountUpdated:
+      name: trading_account.updated
+      title: Paper trading account changed
+      payload:
+        $ref: '#/components/schemas/TradingAccountEnvelope'
+      examples:
+        - payload:
+            type: trading_account.updated
+            v: 1
+            data:
+              origin: { source: app, key_id: null }
+              occurred_at: '2026-12-19T12:00:41Z'
+              account:
+                id: 8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b
+                name: Breakout plan
+                broker: paper
+                market_type: futures
+                currency: USDT
+                initial_balance: 100000
+                max_leverage: 100
+                status: active
+                disabled: false
+                created_at: '2026-12-19T08:30:12Z'
+    tradingAccountDeleted:
+      name: trading_account.deleted
+      title: Paper trading account deleted
+      payload:
+        $ref: '#/components/schemas/TradingAccountDeletedEnvelope'
+      examples:
+        - payload:
+            type: trading_account.deleted
+            v: 1
+            data:
+              origin: { source: app, key_id: null }
+              occurred_at: '2026-12-19T12:30:05Z'
+              account_id: 1d9b7f3a-6c2e-4b8d-a0f1-4e6a8c0b2d4f
 
   schemas:
     Version:
@@ -390,15 +681,16 @@ components:
       properties:
         source:
           type: string
-          enum: [app, api, console]
+          enum: [app, api, console, system]
           description: |
             Where the change was made: the app, a request with an API key, or
-            the live console of the API documentation. New values may appear
-            within v1.
+            the live console of the API documentation; `system` for changes
+            Tesseract Pro makes itself (a paper trading account liquidated,
+            disabled or enabled). New values may appear within v1.
         key_id:
           type: [string, 'null']
           format: uuid
-          description: The API key that made the change; `null` for the app and the console.
+          description: The API key that made the change; `null` when no API key made it.
 
     AccountEventBase:
       type: object
@@ -530,3 +822,158 @@ components:
                     - $ref: '../openapi/v1.yaml#/components/schemas/Timeframe'
                     - type: 'null'
                 deleted_count: { type: integer, minimum: 0 }
+
+    TradingEventBase:
+      type: object
+      required: [occurred_at]
+      properties:
+        occurred_at: { type: string, format: date-time }
+
+    OrderEnvelope:
+      type: object
+      required: [type, v, data]
+      properties:
+        type: { type: string, const: order.updated }
+        v: { $ref: '#/components/schemas/Version' }
+        data:
+          allOf:
+            - $ref: '#/components/schemas/TradingEventBase'
+            - type: object
+              required: [order]
+              properties:
+                order: { $ref: '../openapi/v1.yaml#/components/schemas/Order' }
+
+    FillEnvelope:
+      type: object
+      required: [type, v, data]
+      properties:
+        type: { type: string, const: fill }
+        v: { $ref: '#/components/schemas/Version' }
+        data:
+          allOf:
+            - $ref: '#/components/schemas/TradingEventBase'
+            - type: object
+              required: [fill]
+              properties:
+                fill: { $ref: '../openapi/v1.yaml#/components/schemas/Fill' }
+
+    PositionsEnvelope:
+      type: object
+      required: [type, v, data]
+      properties:
+        type: { type: string, const: positions }
+        v: { $ref: '#/components/schemas/Version' }
+        data:
+          allOf:
+            - $ref: '#/components/schemas/TradingEventBase'
+            - type: object
+              required: [account_id, positions]
+              properties:
+                account_id: { type: string, format: uuid }
+                positions:
+                  type: array
+                  description: Every open position of the account; empty when none is left.
+                  items: { $ref: '../openapi/v1.yaml#/components/schemas/Position' }
+
+    PositionClosedEnvelope:
+      type: object
+      required: [type, v, data]
+      properties:
+        type: { type: string, const: position.closed }
+        v: { $ref: '#/components/schemas/Version' }
+        data:
+          allOf:
+            - $ref: '#/components/schemas/TradingEventBase'
+            - type: object
+              required: [account_id, market, side, quantity, entry_price, exit_price, realized_pnl, leverage, reason, fill_id]
+              properties:
+                account_id: { type: string, format: uuid }
+                market: { $ref: '../openapi/v1.yaml#/components/schemas/MarketId' }
+                side:
+                  type: string
+                  enum: [long, short]
+                quantity: { type: number }
+                entry_price: { type: number }
+                exit_price: { type: number }
+                realized_pnl: { type: number }
+                leverage: { type: number }
+                reason:
+                  type: string
+                  description: |
+                    `manual`: closed by an order of the owner (the app, the API, a
+                    close); `stop_loss` and `take_profit`: by the position's own
+                    order; `liquidation`: liquidated by Tesseract Pro.
+                  enum: [manual, stop_loss, take_profit, liquidation]
+                fill_id:
+                  type: string
+                  format: uuid
+                  description: The closing fill.
+
+    MarginWarningEnvelope:
+      type: object
+      required: [type, v, data]
+      properties:
+        type: { type: string, const: margin.warning }
+        v: { $ref: '#/components/schemas/Version' }
+        data:
+          allOf:
+            - $ref: '#/components/schemas/TradingEventBase'
+            - type: object
+              required: [account_id, market, side, margin_ratio, liquidation_price]
+              properties:
+                account_id: { type: string, format: uuid }
+                market: { $ref: '../openapi/v1.yaml#/components/schemas/MarketId' }
+                side:
+                  type: string
+                  enum: [long, short]
+                margin_ratio:
+                  type: number
+                  description: |
+                    Effective margin over initial margin. The warning comes at
+                    0.625 and repeats while the position stays close; the
+                    position is liquidated at 0.5.
+                liquidation_price: { type: number }
+
+    BalanceEnvelope:
+      type: object
+      required: [type, v, data]
+      properties:
+        type: { type: string, const: balance }
+        v: { $ref: '#/components/schemas/Version' }
+        data:
+          allOf:
+            - $ref: '#/components/schemas/TradingEventBase'
+            - type: object
+              required: [balance]
+              properties:
+                balance: { $ref: '../openapi/v1.yaml#/components/schemas/TradingBalance' }
+
+    TradingAccountEnvelope:
+      type: object
+      required: [type, v, data]
+      properties:
+        type:
+          type: string
+          enum: [trading_account.created, trading_account.updated]
+        v: { $ref: '#/components/schemas/Version' }
+        data:
+          allOf:
+            - $ref: '#/components/schemas/AccountEventBase'
+            - type: object
+              required: [account]
+              properties:
+                account: { $ref: '../openapi/v1.yaml#/components/schemas/TradingAccount' }
+
+    TradingAccountDeletedEnvelope:
+      type: object
+      required: [type, v, data]
+      properties:
+        type: { type: string, const: trading_account.deleted }
+        v: { $ref: '#/components/schemas/Version' }
+        data:
+          allOf:
+            - $ref: '#/components/schemas/AccountEventBase'
+            - type: object
+              required: [account_id]
+              properties:
+                account_id: { type: string, format: uuid }

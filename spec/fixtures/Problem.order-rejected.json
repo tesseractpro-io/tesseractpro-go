@@ -1,0 +1,10 @@
+{
+  "type": "https://api.tesseractpro.io/problems/order-rejected",
+  "title": "The order is rejected",
+  "status": 422,
+  "detail": "A buy limit at or above the market would fill at once; use a market order to trade now.",
+  "instance": "/v1/trading/accounts/8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b/orders",
+  "code": "order-rejected",
+  "request_id": "req_01JFX3K9W8Y7Z6",
+  "reason": "limit-would-fill"
+}

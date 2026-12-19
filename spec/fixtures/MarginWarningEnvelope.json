@@ -1,0 +1,12 @@
+{
+  "type": "margin.warning",
+  "v": 1,
+  "data": {
+    "occurred_at": "2026-12-19T11:12:30.550Z",
+    "account_id": "8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b",
+    "market": "btcusdt",
+    "side": "long",
+    "margin_ratio": 0.61,
+    "liquidation_price": 96187.5
+  }
+}

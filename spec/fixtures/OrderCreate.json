@@ -1,0 +1,8 @@
+{
+  "market": "btcusdt",
+  "side": "buy",
+  "type": "limit",
+  "quantity": 0.05,
+  "price": 101000,
+  "leverage": 10
+}

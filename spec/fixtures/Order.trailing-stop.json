@@ -1,0 +1,21 @@
+{
+  "id": "1e3a5c7d-9f2b-4d6e-8a0c-2b4d6f8a0c1e",
+  "account_id": "8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b",
+  "market": "btcusdt",
+  "side": "sell",
+  "type": "trailing_stop",
+  "status": "open",
+  "role": "order",
+  "quantity": 0.05,
+  "price": null,
+  "stop_price": null,
+  "trail_amount": 500,
+  "activation_price": 103000,
+  "time_in_force": "gtc",
+  "post_only": false,
+  "reduce_only": true,
+  "leverage": 10,
+  "group_id": null,
+  "created_at": "2026-12-19T09:44:03.221Z",
+  "updated_at": "2026-12-19T09:44:03.221Z"
+}

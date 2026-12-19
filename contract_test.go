@@ -19,41 +19,61 @@ import (
 // counterpart. TestSchemasHaveGoTypes fails when the spec gains a schema
 // that is missing here.
 var openAPITypes = map[string]any{
-	"Problem":             Problem{},
-	"ProblemCode":         ProblemCode(""),
-	"FieldError":          FieldError{},
-	"Scope":               Scope(""),
-	"Timeframe":           Timeframe(""),
-	"MarketId":            "",
-	"ChartId":             "",
-	"AssetType":           AssetType(""),
-	"Me":                  Me{},
-	"ApiKeyInfo":          APIKeyInfo{},
-	"RateLimits":          RateLimits{},
-	"Market":              Market{},
-	"MarketCapabilities":  MarketCapabilities{},
-	"MarketPage":          MarketPage{},
-	"NextCursor":          (*string)(nil),
-	"Quote":               Quote{},
-	"QuoteList":           QuoteList{},
-	"Candle":              Candle{},
-	"CandlePage":          CandlePage{},
-	"Trade":               Trade{},
-	"TradePage":           TradePage{},
-	"LayoutSummary":       LayoutSummary{},
-	"LayoutPage":          LayoutPage{},
-	"Layout":              Layout{},
-	"Chart":               Chart{},
-	"ChartUpdate":         ChartUpdate{},
-	"DrawingTool":         DrawingTool{},
-	"DrawingToolConstant": DrawingToolConstant{},
-	"DrawingToolList":     DrawingToolList{},
-	"Point":               Point{},
-	"Drawing":             Drawing{},
-	"DrawingCreate":       DrawingCreate{},
-	"DrawingUpdate":       DrawingUpdate{},
-	"DrawingPage":         DrawingPage{},
-	"RealtimeToken":       RealtimeToken{},
+	"Problem":              Problem{},
+	"ProblemCode":          ProblemCode(""),
+	"FieldError":           FieldError{},
+	"Scope":                Scope(""),
+	"Timeframe":            Timeframe(""),
+	"MarketId":             "",
+	"ChartId":              "",
+	"AssetType":            AssetType(""),
+	"Me":                   Me{},
+	"ApiKeyInfo":           APIKeyInfo{},
+	"RateLimits":           RateLimits{},
+	"Market":               Market{},
+	"MarketCapabilities":   MarketCapabilities{},
+	"MarketPage":           MarketPage{},
+	"NextCursor":           (*string)(nil),
+	"Quote":                Quote{},
+	"QuoteList":            QuoteList{},
+	"Candle":               Candle{},
+	"CandlePage":           CandlePage{},
+	"Trade":                Trade{},
+	"TradePage":            TradePage{},
+	"LayoutSummary":        LayoutSummary{},
+	"LayoutPage":           LayoutPage{},
+	"Layout":               Layout{},
+	"Chart":                Chart{},
+	"ChartUpdate":          ChartUpdate{},
+	"DrawingTool":          DrawingTool{},
+	"DrawingToolConstant":  DrawingToolConstant{},
+	"DrawingToolList":      DrawingToolList{},
+	"Point":                Point{},
+	"Drawing":              Drawing{},
+	"DrawingCreate":        DrawingCreate{},
+	"DrawingUpdate":        DrawingUpdate{},
+	"DrawingPage":          DrawingPage{},
+	"RealtimeToken":        RealtimeToken{},
+	"TradingAccount":       TradingAccount{},
+	"TradingAccountCreate": TradingAccountCreate{},
+	"TradingAccountList":   TradingAccountList{},
+	"TradingBalance":       TradingBalance{},
+	"PositionExit":         PositionExit{},
+	"Position":             Position{},
+	"PositionList":         PositionList{},
+	"PositionUpdate":       PositionUpdate{},
+	"OrderSide":            OrderSide(""),
+	"TimeInForce":          TimeInForce(""),
+	"Leverage":             0,
+	"Order":                Order{},
+	"OrderCreate":          OrderCreate{},
+	"OrderUpdate":          OrderUpdate{},
+	"OrderPlacement":       OrderPlacement{},
+	"OrderPage":            OrderPage{},
+	"CancelledOrders":      CancelledOrders{},
+	"Fill":                 Fill{},
+	"FillPage":             FillPage{},
+	"OrderRejectReason":    OrderRejectReason(""),
 }
 
 // asyncAPITypes maps the component schemas of spec/asyncapi.yaml to their
@@ -63,19 +83,28 @@ var asyncAPITypes = map[string]any{
 	"Version":          0,
 	"Origin":           Origin{},
 	"AccountEventBase": AccountEvent{},
+	"TradingEventBase": TradingEvent{},
 }
 
 // envelopeDecoders decodes an envelope fixture the way a subscription does
 // and returns the event to re-encode.
 var envelopeDecoders = map[string]func([]byte) (string, any, bool, error){
-	"QuoteEnvelope":           decodeFor(decodeQuote),
-	"CandleEnvelope":          decodeFor(decodeCandle),
-	"TradesEnvelope":          decodeFor(decodeTrades),
-	"LayoutEnvelope":          decodeFor(decodeLayoutEvent),
-	"LayoutDeletedEnvelope":   decodeFor(decodeLayoutEvent),
-	"DrawingEnvelope":         decodeFor(decodeDrawingEvent),
-	"DrawingDeletedEnvelope":  decodeFor(decodeDrawingEvent),
-	"DrawingsClearedEnvelope": decodeFor(decodeDrawingEvent),
+	"QuoteEnvelope":                 decodeFor(decodeQuote),
+	"CandleEnvelope":                decodeFor(decodeCandle),
+	"TradesEnvelope":                decodeFor(decodeTrades),
+	"LayoutEnvelope":                decodeFor(decodeLayoutEvent),
+	"LayoutDeletedEnvelope":         decodeFor(decodeLayoutEvent),
+	"DrawingEnvelope":               decodeFor(decodeDrawingEvent),
+	"DrawingDeletedEnvelope":        decodeFor(decodeDrawingEvent),
+	"DrawingsClearedEnvelope":       decodeFor(decodeDrawingEvent),
+	"OrderEnvelope":                 decodeFor(decodeOrderEvent),
+	"FillEnvelope":                  decodeFor(decodeFillEvent),
+	"PositionsEnvelope":             decodeFor(decodePositionEvent),
+	"PositionClosedEnvelope":        decodeFor(decodePositionEvent),
+	"MarginWarningEnvelope":         decodeFor(decodePositionEvent),
+	"BalanceEnvelope":               decodeFor(decodeTradingAccountEvent),
+	"TradingAccountEnvelope":        decodeFor(decodeTradingAccountEvent),
+	"TradingAccountDeletedEnvelope": decodeFor(decodeTradingAccountEvent),
 }
 
 func decodeFor[E any](d eventDecoder[E]) func([]byte) (string, any, bool, error) {
@@ -195,20 +224,52 @@ func TestFixturesRoundTrip(t *testing.T) {
 	}
 }
 
+// exampleSchemas maps each example of components/examples to the schema
+// of the response bodies that reference it.
+func exampleSchemas(c *mockapi.Contract) map[string]string {
+	out := map[string]string{}
+	for _, item := range c.OpenAPI["paths"].(map[string]any) {
+		for _, op := range item.(map[string]any) {
+			responses, _ := op.(map[string]any)["responses"].(map[string]any)
+			for _, r := range responses {
+				content, _ := r.(map[string]any)["content"].(map[string]any)
+				for _, media := range content {
+					m := media.(map[string]any)
+					schemaRef, _ := m["schema"].(map[string]any)["$ref"].(string)
+					examples, _ := m["examples"].(map[string]any)
+					for _, ex := range examples {
+						ref, _ := ex.(map[string]any)["$ref"].(string)
+						if ref != "" && schemaRef != "" {
+							out[ref[strings.LastIndex(ref, "/")+1:]] = schemaRef[strings.LastIndex(schemaRef, "/")+1:]
+						}
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
 // TestSpecExamplesRoundTrip decodes every example of the OpenAPI document
-// (components/examples, named after their schema) and every message example
-// of the AsyncAPI document through the Go types, and validates the result.
+// (components/examples, by the schema of the responses that use them or
+// else the schema they are named after) and every message example of the
+// AsyncAPI document through the Go types, and validates the result.
 func TestSpecExamplesRoundTrip(t *testing.T) {
 	c := loadContract(t)
 	examples, _ := c.OpenAPI["components"].(map[string]any)["examples"].(map[string]any)
 	if len(examples) == 0 {
 		t.Fatal("the OpenAPI document has no components/examples")
 	}
+	schemaOf := exampleSchemas(c)
 	for name, ex := range examples {
 		t.Run("openapi/"+name, func(t *testing.T) {
-			proto, ok := openAPITypes[name]
+			schema, ok := schemaOf[name]
 			if !ok {
-				t.Fatalf("example %s is not named after a schema with a Go type", name)
+				schema = name
+			}
+			proto, ok := openAPITypes[schema]
+			if !ok {
+				t.Fatalf("example %s is used by no response and not named after a schema with a Go type", name)
 			}
 			raw, err := json.Marshal(ex.(map[string]any)["value"])
 			if err != nil {
@@ -222,7 +283,7 @@ func TestSpecExamplesRoundTrip(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := c.Validate(mockapi.SchemaURL(mockapi.OpenAPIURL, name), out); err != nil {
+			if err := c.Validate(mockapi.SchemaURL(mockapi.OpenAPIURL, schema), out); err != nil {
 				t.Errorf("re-encoded example does not match the schema: %v\n%s", err, out)
 			}
 		})
@@ -342,6 +403,65 @@ var operationCalls = map[string]func(ctx context.Context, c *Client) error{
 	},
 	"deleteDrawing":       func(ctx context.Context, c *Client) error { return c.Drawings.Delete(ctx, testDrawingID) },
 	"createRealtimeToken": func(ctx context.Context, c *Client) error { _, err := c.Realtime.CreateToken(ctx); return err },
+
+	"listTradingAccounts": func(ctx context.Context, c *Client) error { _, err := c.Trading.Accounts.List(ctx); return err },
+	"createTradingAccount": func(ctx context.Context, c *Client) error {
+		_, err := c.Trading.Accounts.Create(ctx, TradingAccountCreate{Name: "Breakout plan", MarketType: MarketTypeFutures})
+		return err
+	},
+	"getTradingAccount": func(ctx context.Context, c *Client) error {
+		_, err := c.Trading.Accounts.Get(ctx, testAccountID)
+		return err
+	},
+	"deleteTradingAccount": func(ctx context.Context, c *Client) error { return c.Trading.Accounts.Delete(ctx, testAccountID) },
+	"resetTradingAccount": func(ctx context.Context, c *Client) error {
+		_, err := c.Trading.Accounts.Reset(ctx, testAccountID)
+		return err
+	},
+	"getTradingBalance": func(ctx context.Context, c *Client) error {
+		_, err := c.Trading.Accounts.Balance(ctx, testAccountID)
+		return err
+	},
+	"listPositions": func(ctx context.Context, c *Client) error {
+		_, err := c.Trading.Positions.List(ctx, testAccountID)
+		return err
+	},
+	"getPosition": func(ctx context.Context, c *Client) error {
+		_, err := c.Trading.Positions.Get(ctx, testAccountID, "btcusdt")
+		return err
+	},
+	"updatePosition": func(ctx context.Context, c *Client) error {
+		_, err := c.Trading.Positions.Update(ctx, testAccountID, "btcusdt", PositionUpdate{StopLossPrice: Ptr(99500.0), RemoveTakeProfit: true})
+		return err
+	},
+	"closePosition": func(ctx context.Context, c *Client) error {
+		_, err := c.Trading.Positions.Close(ctx, testAccountID, "btcusdt")
+		return err
+	},
+	"listOrders": func(ctx context.Context, c *Client) error {
+		_, err := c.Trading.Orders.List(ctx, testAccountID, &ListOrdersParams{State: OrdersClosed, Market: "btcusdt", Limit: 20})
+		return err
+	},
+	"placeOrder": func(ctx context.Context, c *Client) error {
+		_, err := c.Trading.Orders.Place(ctx, testAccountID, OrderCreate{Market: "btcusdt", Side: Buy, Type: OrderTypeLimit, Quantity: 0.05, Price: Ptr(101000.0), Leverage: 10})
+		return err
+	},
+	"getOrder": func(ctx context.Context, c *Client) error {
+		_, err := c.Trading.Orders.Get(ctx, testAccountID, testOrderID)
+		return err
+	},
+	"modifyOrder": func(ctx context.Context, c *Client) error {
+		_, err := c.Trading.Orders.Modify(ctx, testAccountID, testOrderID, OrderUpdate{Price: Ptr(100500.0)})
+		return err
+	},
+	"cancelOrder": func(ctx context.Context, c *Client) error {
+		_, err := c.Trading.Orders.Cancel(ctx, testAccountID, testOrderID)
+		return err
+	},
+	"listFills": func(ctx context.Context, c *Client) error {
+		_, err := c.Trading.Fills.List(ctx, testAccountID, &ListFillsParams{Market: "btcusdt", Realized: true, Limit: 20})
+		return err
+	},
 }
 
 func TestEveryOperationHasAMethod(t *testing.T) {
