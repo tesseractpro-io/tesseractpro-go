@@ -33,6 +33,20 @@ const (
 	CodeRateLimited           ProblemCode = "rate-limited"
 	CodeInternal              ProblemCode = "internal"
 	CodeUnavailable           ProblemCode = "unavailable"
+
+	// CodeOrderRejected refuses an order or a change to it; the problem's
+	// Reason says why.
+	CodeOrderRejected ProblemCode = "order-rejected"
+	// CodeIdempotencyKeyRequired refuses a trading write sent without an
+	// Idempotency-Key.
+	CodeIdempotencyKeyRequired ProblemCode = "idempotency-key-required"
+	// CodeTradingSuspended: Tesseract Pro suspended trading for this key.
+	CodeTradingSuspended ProblemCode = "trading-suspended"
+	// CodeTradingAccountDisabled: Tesseract Pro disabled trading on this
+	// paper account; its orders can still be cancelled.
+	CodeTradingAccountDisabled ProblemCode = "trading-account-disabled"
+	// CodeTradingDisabled: trading is switched off for maintenance.
+	CodeTradingDisabled ProblemCode = "trading-disabled"
 )
 
 // Problem is an RFC 9457 problem document with Tesseract Pro extensions.
@@ -48,6 +62,8 @@ type Problem struct {
 	Scope *Scope `json:"scope,omitempty"`
 	// Errors lists each invalid field, with validation-failed.
 	Errors []FieldError `json:"errors,omitempty"`
+	// Reason says why an order was refused, with order-rejected.
+	Reason *OrderRejectReason `json:"reason,omitempty"`
 }
 
 // FieldError is one invalid field of a request.
@@ -68,6 +84,14 @@ const (
 	ScopeLayoutsWrite  Scope = "layouts:write"
 	ScopeDrawingsRead  Scope = "drawings:read"
 	ScopeDrawingsWrite Scope = "drawings:write"
+	// ScopeTradingRead reads paper trading accounts, balances, positions,
+	// orders and fills, and subscribes to the trading channels.
+	ScopeTradingRead Scope = "trading:read"
+	// ScopeTradingWrite creates, resets and deletes paper trading accounts,
+	// places, moves and cancels orders, and sets stop losses and take
+	// profits and closes positions. A key gets it only when its owner
+	// chooses it explicitly.
+	ScopeTradingWrite Scope = "trading:write"
 )
 
 // AssetType is a market's asset class (crypto, forex, index, future,
@@ -109,6 +133,10 @@ type RateLimits struct {
 	// MarketSubscriptionsPerConnection is concurrent market channel
 	// subscriptions of one connection.
 	MarketSubscriptionsPerConnection int `json:"market_subscriptions_per_connection"`
+	// OrdersPerMinute is trading writes per minute per key, on top of
+	// WritesPerMinute; all of the account's keys together get twice this.
+	// 0 for keys without trading:write.
+	OrdersPerMinute int `json:"orders_per_minute,omitempty"`
 }
 
 // Market is an active market.

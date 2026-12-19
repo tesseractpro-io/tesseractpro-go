@@ -1,0 +1,17 @@
+{
+  "type": "position.closed",
+  "v": 1,
+  "data": {
+    "occurred_at": "2026-12-19T10:05:51.904Z",
+    "account_id": "8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b",
+    "market": "btcusdt",
+    "side": "long",
+    "quantity": 0.1,
+    "entry_price": 101250,
+    "exit_price": 102118.5,
+    "realized_pnl": 86.85,
+    "leverage": 10,
+    "reason": "take_profit",
+    "fill_id": "2c7e4a9f-3d1b-4f6e-a8c2-5b7d9e0f1a3c"
+  }
+}

@@ -239,9 +239,11 @@ type Handlers[E any] struct {
 	// library does not know are skipped.
 	OnEvent func(event E)
 	// OnResync is called when the subscription resumed without the events
-	// it missed: after a reconnect on a market channel (they keep no
-	// history), or when an account channel could not recover. Re-read the
-	// state you track over REST.
+	// it missed: after every reconnect on a market or trading channel (they
+	// keep no history), or when a layout or drawing channel could not
+	// recover. Re-read the state you track over REST. Trading channels also
+	// call it once first subscribed: read the initial state there, so that
+	// the events from then on apply to it.
 	OnResync func()
 	// OnError receives errors after the subscription was established: a
 	// refused resubscription (*RealtimeError) or an event that failed to
@@ -269,7 +271,7 @@ func (s *Subscription) Unsubscribe() error {
 // Quotes subscribes to a market's quotes (channel api_quotes:<market>,
 // scope market:read). The first event is the latest quote.
 func (r *Realtime) Quotes(ctx context.Context, market string, h Handlers[Quote]) (*Subscription, error) {
-	return subscribe(ctx, r, "api_quotes:"+market, false, decodeQuote, h)
+	return subscribe(ctx, r, "api_quotes:"+market, false, false, decodeQuote, h)
 }
 
 // Candles subscribes to a market's candles on one timeframe (channel
@@ -280,14 +282,14 @@ func (r *Realtime) Candles(ctx context.Context, market string, timeframe Timefra
 	if err := timeframe.Validate(); err != nil {
 		return nil, err
 	}
-	return subscribe(ctx, r, "api_candles:"+market+":"+string(timeframe), false, decodeCandle, h)
+	return subscribe(ctx, r, "api_candles:"+market+":"+string(timeframe), false, false, decodeCandle, h)
 }
 
 // Trades subscribes to a market's trades (channel api_trades:<market>,
 // scope market:read). Markets that do not record trades refuse the
 // subscription with ErrPermissionDenied.
 func (r *Realtime) Trades(ctx context.Context, market string, h Handlers[TradesEvent]) (*Subscription, error) {
-	return subscribe(ctx, r, "api_trades:"+market, false, decodeTrades, h)
+	return subscribe(ctx, r, "api_trades:"+market, false, false, decodeTrades, h)
 }
 
 // Layouts subscribes to the layout events of the key's owner (channel
@@ -297,7 +299,7 @@ func (r *Realtime) Layouts(ctx context.Context, h Handlers[LayoutEvent]) (*Subsc
 	if err != nil {
 		return nil, err
 	}
-	return subscribe(ctx, r, "api_layouts:"+uid, true, decodeLayoutEvent, h)
+	return subscribe(ctx, r, "api_layouts:"+uid, true, false, decodeLayoutEvent, h)
 }
 
 // Drawings subscribes to the drawing events of the key's owner (channel
@@ -308,7 +310,55 @@ func (r *Realtime) Drawings(ctx context.Context, h Handlers[DrawingEvent]) (*Sub
 	if err != nil {
 		return nil, err
 	}
-	return subscribe(ctx, r, "api_drawings:"+uid, true, decodeDrawingEvent, h)
+	return subscribe(ctx, r, "api_drawings:"+uid, true, false, decodeDrawingEvent, h)
+}
+
+// Orders subscribes to the order changes of the key owner's paper trading
+// accounts (channel api_orders:<user_id>, scope trading:read): placed,
+// moved, filled, cancelled, rejected and expired orders, made in the app,
+// through the API or by Tesseract Pro. Each event carries the whole order.
+// OnResync is called once subscribed and after every reconnect: re-read
+// the open orders over REST then.
+func (r *Realtime) Orders(ctx context.Context, h Handlers[OrderEvent]) (*Subscription, error) {
+	return subscribeOwner(ctx, r, "api_orders:", decodeOrderEvent, h)
+}
+
+// Fills subscribes to the fills on the key owner's paper trading accounts
+// (channel api_fills:<user_id>, scope trading:read).
+// OnResync is called once subscribed and after every reconnect: re-read
+// the fills over REST then.
+func (r *Realtime) Fills(ctx context.Context, h Handlers[FillEvent]) (*Subscription, error) {
+	return subscribeOwner(ctx, r, "api_fills:", decodeFillEvent, h)
+}
+
+// Positions subscribes to the position events of the key owner's paper
+// trading accounts (channel api_positions:<user_id>, scope trading:read):
+// all open positions of an account after every change (at most 4 times a
+// second while only mark prices move), closed positions with their reason,
+// and margin warnings.
+// OnResync is called once subscribed and after every reconnect: re-read
+// the positions over REST then.
+func (r *Realtime) Positions(ctx context.Context, h Handlers[PositionEvent]) (*Subscription, error) {
+	return subscribeOwner(ctx, r, "api_positions:", decodePositionEvent, h)
+}
+
+// TradingAccounts subscribes to balances and account changes of the key
+// owner's paper trading accounts (channel api_trading_accounts:<user_id>,
+// scope trading:read). Balances arrive after every change, at most 4 times
+// a second while only open profit or loss moves.
+// OnResync is called once subscribed and after every reconnect: re-read
+// the accounts and balances over REST then.
+func (r *Realtime) TradingAccounts(ctx context.Context, h Handlers[TradingAccountEvent]) (*Subscription, error) {
+	return subscribeOwner(ctx, r, "api_trading_accounts:", decodeTradingAccountEvent, h)
+}
+
+// subscribeOwner subscribes to a trading channel of the key's owner.
+func subscribeOwner[E any](ctx context.Context, r *Realtime, prefix string, decode eventDecoder[E], h Handlers[E]) (*Subscription, error) {
+	uid, err := r.owner(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return subscribe(ctx, r, prefix+uid, false, true, decode, h)
 }
 
 // owner returns the key owner's user id, read once with GET /me.
@@ -327,7 +377,9 @@ func (r *Realtime) owner(ctx context.Context) (string, error) {
 
 // subscribe subscribes to channel and returns once the subscription is
 // established, or with the error that refused it.
-func subscribe[E any](ctx context.Context, r *Realtime, channel string, recoverable bool, decode eventDecoder[E], h Handlers[E]) (*Subscription, error) {
+// With resyncOnFirst, OnResync is also called once the subscription is
+// first established, for channels whose state is read over REST then.
+func subscribe[E any](ctx context.Context, r *Realtime, channel string, recoverable, resyncOnFirst bool, decode eventDecoder[E], h Handlers[E]) (*Subscription, error) {
 	if h.OnEvent == nil {
 		return nil, errors.New("tesseractpro: Handlers.OnEvent is required")
 	}
@@ -352,6 +404,9 @@ func subscribe[E any](ctx context.Context, r *Realtime, channel string, recovera
 			return
 		}
 		first <- nil
+		if resyncOnFirst && h.OnResync != nil {
+			h.OnResync()
+		}
 	})
 	sub.OnError(func(e centrifuge.SubscriptionErrorEvent) {
 		err := realtimeError(e.Error)

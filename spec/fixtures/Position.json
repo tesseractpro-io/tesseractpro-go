@@ -1,0 +1,23 @@
+{
+  "account_id": "8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b",
+  "market": "btcusdt",
+  "side": "long",
+  "quantity": 0.1,
+  "entry_price": 101250,
+  "mark_price": 101873.5,
+  "leverage": 10,
+  "margin_used": 1012.5,
+  "liquidation_price": 96187.5,
+  "unrealized_pnl": 62.35,
+  "realized_pnl": 0,
+  "stop_loss": {
+    "price": 99500,
+    "order_id": "9d3f1b7e-2a4c-4d6e-8f0a-1b3c5d7e9f2a"
+  },
+  "take_profit": {
+    "price": 106000,
+    "order_id": "3b5d7f9a-1c3e-4a6b-8d0f-2a4c6e8b0d1f"
+  },
+  "opened_at": "2026-12-19T09:02:44.512Z",
+  "updated_at": "2026-12-19T09:41:10.087Z"
+}

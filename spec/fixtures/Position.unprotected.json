@@ -1,0 +1,17 @@
+{
+  "account_id": "8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b",
+  "market": "btcusdt",
+  "side": "short",
+  "quantity": 0.1,
+  "entry_price": 101250,
+  "mark_price": 101873.5,
+  "leverage": 10,
+  "margin_used": 1012.5,
+  "liquidation_price": 106312.5,
+  "unrealized_pnl": -62.35,
+  "realized_pnl": 0,
+  "stop_loss": null,
+  "take_profit": null,
+  "opened_at": "2026-12-19T09:02:44.512Z",
+  "updated_at": "2026-12-19T09:41:10.087Z"
+}

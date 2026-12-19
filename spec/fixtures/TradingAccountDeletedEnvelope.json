@@ -1,0 +1,12 @@
+{
+  "type": "trading_account.deleted",
+  "v": 1,
+  "data": {
+    "origin": {
+      "source": "app",
+      "key_id": null
+    },
+    "occurred_at": "2026-12-19T12:30:05Z",
+    "account_id": "1d9b7f3a-6c2e-4b8d-a0f1-4e6a8c0b2d4f"
+  }
+}

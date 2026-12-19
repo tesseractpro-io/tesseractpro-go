@@ -1,6 +1,7 @@
 // Package tesseractpro is the official Go client for the Tesseract Pro public
-// API: market data, layouts, charts and drawings over REST, and realtime
-// quotes, candles, trades and account events over WebSocket.
+// API: market data, layouts, charts, drawings and paper trading over REST,
+// and realtime quotes, candles, trades, account and trading events over
+// WebSocket.
 //
 // API keys are secrets. Use this package from servers, never ship a key to a
 // browser or a mobile app.
@@ -32,7 +33,7 @@ const (
 	Version = "0.1.0" // x-release-please-version
 	// SpecVersion is the version of the API contract (spec/VERSION) this
 	// library is built from.
-	SpecVersion = "1.0.0-draft.2"
+	SpecVersion = "1.0.0-draft.5"
 
 	// DefaultBaseURL is the production endpoint of API version 1.
 	DefaultBaseURL = "https://api.tesseractpro.io/v1"
@@ -67,6 +68,9 @@ type Client struct {
 	DrawingTools *DrawingToolsService
 	// Drawings reads, creates, changes and deletes drawings.
 	Drawings *DrawingsService
+	// Trading is paper trading: accounts, balances, positions, orders and
+	// fills.
+	Trading *TradingService
 	// Realtime exchanges the key for connection tokens and opens realtime
 	// connections.
 	Realtime *RealtimeService
@@ -136,6 +140,7 @@ func NewClient(opts ...Option) (*Client, error) {
 	c.Layouts = &LayoutsService{client: c, Charts: &ChartsService{c}}
 	c.DrawingTools = &DrawingToolsService{c}
 	c.Drawings = &DrawingsService{c}
+	c.Trading = newTradingService(c)
 	c.Realtime = &RealtimeService{c}
 	return c, nil
 }

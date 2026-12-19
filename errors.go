@@ -53,7 +53,9 @@ func (e *APIError) Error() string {
 }
 
 // BadRequestError is a malformed request: unparseable JSON, a bad query
-// parameter, an unknown or expired cursor (code invalid-request, 400).
+// parameter, an unknown or expired cursor (code invalid-request), or a
+// trading write without an Idempotency-Key (code idempotency-key-required);
+// 400.
 type BadRequestError struct{ *APIError }
 
 // AuthenticationError means the key did not authenticate: missing,
@@ -66,7 +68,8 @@ type AuthenticationError struct{ *APIError }
 type PlanRequiredError struct{ *APIError }
 
 // PermissionError means the key may not do this (codes insufficient-scope,
-// api-key-blocked, api-access-suspended, account-blocked; 403).
+// api-key-blocked, api-access-suspended, account-blocked; 403; and
+// *TradingSuspendedError and *TradingAccountDisabledError).
 type PermissionError struct {
 	*APIError
 	// Scope is the scope the operation needs, with insufficient-scope.
@@ -97,6 +100,30 @@ type ValidationError struct {
 	Errors []FieldError
 }
 
+// OrderRejectedError means an order, or a change to it, was refused (code
+// order-rejected, 422). Reason says why. It is a *ValidationError too.
+type OrderRejectedError struct {
+	*ValidationError
+	// Reason says why the order was refused; reasons added within v1
+	// arrive as they are; empty when the response did not say.
+	Reason OrderRejectReason
+}
+
+// TradingSuspendedError means trading is suspended for this key: it makes
+// no trading writes; its reads keep working (code trading-suspended, 403).
+// It is a *PermissionError too.
+type TradingSuspendedError struct{ *PermissionError }
+
+// TradingAccountDisabledError means orders on this paper account cannot be
+// placed, moved or closed; they can be cancelled (code
+// trading-account-disabled, 403). It is a *PermissionError too.
+type TradingAccountDisabledError struct{ *PermissionError }
+
+// TradingDisabledError means trading is switched off for maintenance (code
+// trading-disabled, 503). It is returned once the client's retries are used
+// up, and is a *ServerError too.
+type TradingDisabledError struct{ *ServerError }
+
 // RateLimitError means a rate limit was reached (code rate-limited, 429).
 type RateLimitError struct {
 	*APIError
@@ -122,8 +149,14 @@ func (e *NotFoundError) Unwrap() error           { return e.APIError }
 func (e *ConflictError) Unwrap() error           { return e.APIError }
 func (e *PreconditionFailedError) Unwrap() error { return e.APIError }
 func (e *ValidationError) Unwrap() error         { return e.APIError }
-func (e *RateLimitError) Unwrap() error          { return e.APIError }
-func (e *ServerError) Unwrap() error             { return e.APIError }
+func (e *OrderRejectedError) Unwrap() error      { return e.ValidationError }
+func (e *TradingSuspendedError) Unwrap() error   { return e.PermissionError }
+func (e *TradingAccountDisabledError) Unwrap() error {
+	return e.PermissionError
+}
+func (e *TradingDisabledError) Unwrap() error { return e.ServerError }
+func (e *RateLimitError) Unwrap() error       { return e.APIError }
+func (e *ServerError) Unwrap() error          { return e.APIError }
 
 // errorFromResponse reads a non-2xx response into its typed error.
 func errorFromResponse(resp *http.Response) error {
@@ -149,7 +182,7 @@ func errorFromResponse(resp *http.Response) error {
 func classify(e *APIError) error {
 	retryAfter, _ := parseRetryAfter(e.Header, time.Now())
 	switch e.Code {
-	case CodeInvalidRequest:
+	case CodeInvalidRequest, CodeIdempotencyKeyRequired:
 		return &BadRequestError{APIError: e}
 	case CodeUnauthenticated, CodeInvalidAPIKey, CodeAPIKeyExpired:
 		return &AuthenticationError{APIError: e}
@@ -157,6 +190,10 @@ func classify(e *APIError) error {
 		return &PlanRequiredError{APIError: e}
 	case CodeInsufficientScope, CodeAPIKeyBlocked, CodeAPIAccessSuspended, CodeAccountBlocked:
 		return permissionError(e)
+	case CodeTradingSuspended:
+		return &TradingSuspendedError{permissionError(e)}
+	case CodeTradingAccountDisabled:
+		return &TradingAccountDisabledError{permissionError(e)}
 	case CodeNotFound, CodeTradesNotRecorded:
 		return &NotFoundError{APIError: e}
 	case CodeIdempotencyInProgress:
@@ -165,10 +202,18 @@ func classify(e *APIError) error {
 		return &PreconditionFailedError{APIError: e, CurrentETag: e.Header.Get("ETag")}
 	case CodeValidationFailed, CodeUnsupportedTimeframe, CodeIdempotencyKeyReused:
 		return validationError(e)
+	case CodeOrderRejected:
+		oe := &OrderRejectedError{ValidationError: validationError(e)}
+		if e.Problem != nil && e.Problem.Reason != nil {
+			oe.Reason = *e.Problem.Reason
+		}
+		return oe
 	case CodeRateLimited:
 		return &RateLimitError{APIError: e, RetryAfter: retryAfter}
 	case CodeInternal, CodeUnavailable:
 		return &ServerError{APIError: e, RetryAfter: retryAfter}
+	case CodeTradingDisabled:
+		return &TradingDisabledError{&ServerError{APIError: e, RetryAfter: retryAfter}}
 	}
 	// Unknown or missing code: classify by status.
 	switch s := e.Status; {

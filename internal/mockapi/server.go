@@ -186,6 +186,8 @@ func paramValue(p Param, raw []string) (any, error) {
 	switch p.Type {
 	case "integer":
 		return strconv.ParseInt(raw[0], 10, 64)
+	case "boolean":
+		return strconv.ParseBool(raw[0])
 	case "array":
 		if !p.Explode {
 			raw = strings.Split(strings.Join(raw, ","), ",")
