@@ -16,7 +16,7 @@ over WebSocket.
 > app or a repository. Keys are created in Tesseract Pro under **Settings → API keys** and work
 > while the account is on the Pro plan.
 
-**Status**: 0.x, built against version `1.0.0-draft.1` of the API contract (`spec/VERSION`).
+**Status**: 0.x, built against version `1.0.0-draft.2` of the API contract (`spec/VERSION`).
 Requires Go 1.23 or later.
 
 ## Install

@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Tesseract Pro Public Realtime API
-  version: 1.0.0-draft.1
+  version: 1.0.0-draft.2
   description: |
     Realtime channels of the Tesseract Pro public API, version 1. The REST
     API is specified in the companion OpenAPI document, served next to this
@@ -43,11 +43,11 @@ info:
       the current state where there is one (the latest quote, the forming
       candle) and then deliver changes. They keep no history; after a
       reconnect a client reads what it missed over REST.
-    - Account channels (`api_layouts`, `api_drawings`) keep 10 minutes of
-      history (at most 100 publications). A client that reconnects within
-      that window recovers the missed publications in order; when the
-      subscription reports `recovered: false`, it re-reads the resources
-      over REST.
+    - Account channels (`api_layouts`, `api_drawings`) keep no history
+      either: publications sent while a client is not subscribed are not
+      delivered later. After every subscribe and resubscribe a client
+      re-reads the resources over REST and applies the events that follow;
+      the Tesseract Pro client libraries signal this with a resync event.
     - Events of changes made in the app and through the API are the same;
       `origin` tells them apart.
   license:
@@ -314,7 +314,7 @@ components:
                 points:
                   - { time: 1765958400000, price: 101250.5 }
                   - { time: 1766044800000, price: 103900 }
-                constants: { color: '#2962ff', width: 2, style: solid }
+                constants: { lineColor: '#2962ff', lineStyle: dashed, extendMode: right }
                 hidden: false
                 global: false
                 created_at: '2026-12-18T10:20:31.207Z'
@@ -340,7 +340,7 @@ components:
                 points:
                   - { time: 1765958400000, price: 101000 }
                   - { time: 1766044800000, price: 104200 }
-                constants: { color: '#2962ff', width: 2 }
+                constants: { lineColor: '#2962ff', lineStyle: dashed }
                 hidden: false
                 global: false
                 created_at: '2026-12-18T10:14:40.002Z'

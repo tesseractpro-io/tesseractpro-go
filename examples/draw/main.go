@@ -1,6 +1,6 @@
-// Command draw draws a trend line on the first chart of a layout, from the
-// low of the bar 50 hours ago to the high of the latest bar. Open the
-// layout in Tesseract Pro to see it appear.
+// Command draw draws a trend line (the built-in Ray tool) on the first chart
+// of a layout, from the low of the bar 50 hours ago to the high of the latest
+// bar. Open the layout in Tesseract Pro to see it appear.
 //
 //	TESSERACTPRO_API_KEY=tpro_… go run ./examples/draw [layout id]
 package main
@@ -77,7 +77,7 @@ func run(ctx context.Context, client *tesseractpro.Client, layoutID string, out 
 			{Time: float64(first.Time), Price: first.Low},
 			{Time: float64(last.Time), Price: last.High},
 		},
-		Constants: map[string]any{"color": "#2962ff"},
+		Constants: map[string]any{"lineColor": "#2962ff"},
 	})
 	if err != nil {
 		var ve *tesseractpro.ValidationError
@@ -92,16 +92,16 @@ func run(ctx context.Context, client *tesseractpro.Client, layoutID string, out 
 	return nil
 }
 
-// trendLineTool finds a built-in two-point line tool.
+// trendLineTool finds the built-in two-point line tool, Ray.
 func trendLineTool(ctx context.Context, client *tesseractpro.Client) (*tesseractpro.DrawingTool, error) {
 	tools, err := client.DrawingTools.List(ctx)
 	if err != nil {
 		return nil, err
 	}
 	for i, t := range tools.Data {
-		if t.BuiltIn && t.PointCount == 2 && t.Name == "Trend Line" {
+		if t.BuiltIn && t.PointCount == 2 && t.Name == "Ray" {
 			return &tools.Data[i], nil
 		}
 	}
-	return nil, errors.New("no built-in Trend Line tool")
+	return nil, errors.New("no built-in Ray tool")
 }
