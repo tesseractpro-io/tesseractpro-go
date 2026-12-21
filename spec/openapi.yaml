@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tesseract Pro Public API
-  version: 1.0.0-draft.12
+  version: 1.0.0-draft.14
   summary: Market data, layouts, charts and drawings for Tesseract Pro accounts on the Pro plan.
   description: |
     The public REST API of Tesseract Pro, version 1. The official
@@ -28,16 +28,18 @@ info:
     | Scope | Grants |
     |---|---|
     | `market:read` | markets, quotes, candles, trades; market channels |
-    | `layouts:read` | layouts and their charts; the charts open in the app; layout events |
-    | `layouts:write` | changing a chart's market and timeframe; zooming and scrolling a chart open in the app |
+    | `layouts:read` | layouts and their charts; the charts open in the app; the indicators you can put on a chart; layout events |
+    | `layouts:write` | changing a chart's market and timeframe; zooming and scrolling a chart open in the app; adding and removing indicators |
     | `drawings:read` | drawings and drawing tools; drawing events |
     | `drawings:write` | creating, changing and deleting drawings |
     | `trading:read` | paper trading accounts, balances, positions, orders and fills; trading channels |
     | `trading:write` | creating, resetting and deleting paper trading accounts; placing, moving and cancelling orders; stop loss, take profit and closing positions |
-    | `scripts:read` | checking TScript scripts |
+    | `scripts:read` | reading your TScript scripts and checking scripts |
+    | `scripts:write` | saving and changing your TScript scripts |
 
     `layouts:write` implies `layouts:read`, `drawings:write` implies
-    `drawings:read`, and `trading:write` implies `trading:read`. A key gets
+    `drawings:read`, `trading:write` implies `trading:read`, and
+    `scripts:write` implies `scripts:read`. A key gets
     `trading:write` only when its owner chooses it explicitly. Searching
     and reading the documentation needs no scope. An operation states its
     scope in its `security` requirement and in `x-scope`.
@@ -658,6 +660,269 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/ViewNotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /views/{view_id}/indicators:
+    post:
+      operationId: addViewIndicator
+      summary: Put an indicator on a chart open in the app
+      description: |
+        Puts an indicator script on the chart a view shows, the current one
+        with `current`, as `addIndicator` does with a layout and a chart.
+        Every open app showing the layout shows the indicator at once.
+      tags: [views]
+      x-scope: layouts:write
+      security:
+        - apiKey: [layouts:write]
+      parameters:
+        - $ref: '#/components/parameters/ViewId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChartIndicatorCreate' }
+            example:
+              script_id: 2b7d4c1e-9f3a-4e6b-8c2d-1a5f7e9b3c4d
+              inputs: { input_0: 21 }
+      responses:
+        '201':
+          description: The indicator on the chart.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            Location: { $ref: '#/components/headers/Location' }
+            Idempotent-Replayed: { $ref: '#/components/headers/Idempotent-Replayed' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChartIndicator' }
+              examples:
+                chartIndicator: { $ref: '#/components/examples/ChartIndicator' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ViewNotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /indicators:
+    get:
+      operationId: listIndicators
+      summary: The indicators you can put on a chart
+      description: |
+        The indicators you can put on a chart with `addIndicator`: the
+        built-in ones, your own scripts and those shared with you.
+        With `query`, only the indicators whose name and description hold
+        every word of it, the best match of the name first.
+      tags: [layouts]
+      x-scope: layouts:read
+      security:
+        - apiKey: [layouts:read]
+      parameters:
+        - name: query
+          in: query
+          description: Words to search for, such as `volume profile`; upper and lower case are the same.
+          schema: { type: string, maxLength: 100 }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of indicators.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IndicatorPage' }
+              examples:
+                indicatorPage: { $ref: '#/components/examples/IndicatorPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /layouts/{layout_id}/charts/{chart_id}/indicators:
+    get:
+      operationId: listChartIndicators
+      summary: The indicators on a chart
+      description: The indicators on one chart of a layout, the scripts they run and their inputs.
+      tags: [layouts]
+      x-scope: layouts:read
+      security:
+        - apiKey: [layouts:read]
+      parameters:
+        - $ref: '#/components/parameters/LayoutId'
+        - $ref: '#/components/parameters/ChartId'
+      responses:
+        '200':
+          description: The chart's indicators.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChartIndicatorList' }
+              examples:
+                chartIndicatorList: { $ref: '#/components/examples/ChartIndicatorList' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: addIndicator
+      summary: Put an indicator on a chart
+      description: |
+        Puts an indicator script on one chart of a layout: one of your
+        own scripts, a built-in indicator or one shared with you. It draws
+        on the price when the script is an overlay, else in a pane of its
+        own. `inputs` set the script's inputs by their `id` (see
+        `listIndicators`); the others keep their defaults. Open apps showing
+        the layout show the indicator at once. The layout's version
+        changes: its new `ETag` is in the answer.
+      tags: [layouts]
+      x-scope: layouts:write
+      security:
+        - apiKey: [layouts:write]
+      parameters:
+        - $ref: '#/components/parameters/LayoutId'
+        - $ref: '#/components/parameters/ChartId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChartIndicatorCreate' }
+            example:
+              script_id: 2b7d4c1e-9f3a-4e6b-8c2d-1a5f7e9b3c4d
+              inputs: { input_0: 21 }
+      responses:
+        '201':
+          description: The indicator on the chart.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            Location: { $ref: '#/components/headers/Location' }
+            Idempotent-Replayed: { $ref: '#/components/headers/Idempotent-Replayed' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChartIndicator' }
+              examples:
+                chartIndicator: { $ref: '#/components/examples/ChartIndicator' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /layouts/{layout_id}/charts/{chart_id}/indicators/{indicator_id}:
+    delete:
+      operationId: removeIndicator
+      summary: Take an indicator off a chart
+      description: |
+        Takes an indicator off a chart; the script stays saved. Open apps
+        showing the layout drop it at once. The layout's new `ETag` is in
+        the answer.
+      tags: [layouts]
+      x-scope: layouts:write
+      security:
+        - apiKey: [layouts:write]
+      parameters:
+        - $ref: '#/components/parameters/LayoutId'
+        - $ref: '#/components/parameters/ChartId'
+        - $ref: '#/components/parameters/IndicatorId'
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Taken off.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /layouts/{layout_id}/charts/{chart_id}/indicators/{indicator_id}/output:
+    get:
+      operationId: getIndicatorOutput
+      summary: What an indicator draws
+      description: |
+        Runs an indicator of a chart over the chart's market and timeframe
+        and answers its plots on the newest `bars` bars, with what the
+        script logged. A script that does not compile or stops with an
+        error while it runs answers `ok: false` with the `error` the chart
+        shows: read it to fix the script. Use this to check that an
+        indicator works after you put it on a chart or changed its script.
+        A run spends the script checks budget
+        (`RateLimits.script_checks_per_minute`).
+      tags: [layouts]
+      x-scope: layouts:read
+      security:
+        - apiKey: [layouts:read]
+      parameters:
+        - $ref: '#/components/parameters/LayoutId'
+        - $ref: '#/components/parameters/ChartId'
+        - $ref: '#/components/parameters/IndicatorId'
+        - name: bars
+          in: query
+          description: How many of the newest bars.
+          schema: { type: integer, minimum: 1, maximum: 500, default: 20 }
+      responses:
+        '200':
+          description: The indicator's output, or its error.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IndicatorOutput' }
+              examples:
+                indicatorOutput: { $ref: '#/components/examples/IndicatorOutput' }
+                indicatorError: { $ref: '#/components/examples/IndicatorError' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/Internal' }
         '503': { $ref: '#/components/responses/Unavailable' }
@@ -1744,6 +2009,188 @@ paths:
         '500': { $ref: '#/components/responses/Internal' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
+  /scripts:
+    get:
+      operationId: listScripts
+      summary: Your scripts
+      description: |
+        The TScript scripts you wrote, the most recently changed first:
+        your indicators and libraries, as the app's script editor lists
+        them. Scripts of other people you use are not listed.
+      tags: [scripts]
+      x-scope: scripts:read
+      security:
+        - apiKey: [scripts:read]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of your scripts.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScriptPage' }
+              examples:
+                scriptPage: { $ref: '#/components/examples/ScriptPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createScript
+      summary: Save a new script
+      description: |
+        Saves a new TScript script as the script editor does: an
+        indicator, or a library when it declares `library()`. Its inputs
+        and plots are read from the source. A script that does not
+        compile is saved too, as a draft the editor shows, but it does not
+        run on a chart: check it with `checkScript` first. A script that
+        imports a library that does not exist or is not shared with you is
+        refused (`validation-failed` on `source`). Open apps list the new
+        script at once.
+      tags: [scripts]
+      x-scope: scripts:write
+      security:
+        - apiKey: [scripts:write]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScriptCreate' }
+            example:
+              name: RSI bands
+              description: RSI with a 70 and a 30 line.
+              source: |
+                //@version=6
+                indicator("RSI bands")
+                length = input.int(14, "RSI length", minval = 1)
+                r = ta.rsi(close, length)
+                plot(r, "RSI")
+                hline(70)
+                hline(30)
+      responses:
+        '201':
+          description: The new script.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            Location: { $ref: '#/components/headers/Location' }
+            Idempotent-Replayed: { $ref: '#/components/headers/Idempotent-Replayed' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Script' }
+              examples:
+                script: { $ref: '#/components/examples/Script' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /scripts/{script_id}:
+    get:
+      operationId: getScript
+      summary: One of your scripts
+      description: One of the scripts you wrote, with its source and its inputs.
+      tags: [scripts]
+      x-scope: scripts:read
+      security:
+        - apiKey: [scripts:read]
+      parameters:
+        - $ref: '#/components/parameters/ScriptId'
+      responses:
+        '200':
+          description: The script.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Script' }
+              examples:
+                script: { $ref: '#/components/examples/Script' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    patch:
+      operationId: updateScript
+      summary: Change one of your scripts
+      description: |
+        Changes the name, the description or the source of a script you
+        wrote, as saving in the script editor does: a new source is a new
+        revision, and indicators of the script on charts run it from now
+        on. A source that does not compile is saved too; check it with
+        `checkScript` first. Open apps show the change at once.
+      tags: [scripts]
+      x-scope: scripts:write
+      security:
+        - apiKey: [scripts:write]
+      parameters:
+        - $ref: '#/components/parameters/ScriptId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScriptUpdate' }
+            example:
+              source: |
+                //@version=6
+                indicator("RSI bands")
+                length = input.int(14, "RSI length", minval = 1)
+                r = ta.rsi(close, length)
+                plot(r, "RSI", r > 70 ? color.red : color.purple)
+                hline(70)
+                hline(30)
+      responses:
+        '200':
+          description: The script as changed.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Script' }
+              examples:
+                script: { $ref: '#/components/examples/Script' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
 components:
   examples:
     Me:
@@ -2299,6 +2746,99 @@ components:
             end_line: 3
             end_column: 21
             message: 'syntax error: unmatched parentheses in function call (near ''ta.rsi(close, 14'')'
+    ScriptPage:
+      summary: Your scripts
+      value:
+        data:
+          - id: 2b7d4c1e-9f3a-4e6b-8c2d-1a5f7e9b3c4d
+            name: RSI bands
+            description: RSI with a 70 and a 30 line.
+            type: indicator
+            overlay: false
+            revision: 3
+            created_at: '2026-12-21T09:12:44Z'
+            updated_at: '2026-12-21T10:02:13Z'
+        next_cursor: null
+    Script:
+      summary: An RSI with its band
+      value:
+        id: 2b7d4c1e-9f3a-4e6b-8c2d-1a5f7e9b3c4d
+        name: RSI bands
+        description: RSI with a 70 and a 30 line.
+        type: indicator
+        overlay: false
+        revision: 3
+        created_at: '2026-12-21T09:12:44Z'
+        updated_at: '2026-12-21T10:02:13Z'
+        source: |
+          //@version=6
+          indicator("RSI bands")
+          length = input.int(14, "RSI length", minval = 1)
+          r = ta.rsi(close, length)
+          plot(r, "RSI")
+          hline(70)
+          hline(30)
+        inputs:
+          - { id: input_0, title: RSI length, type: int, default: 14, min: 1 }
+    IndicatorPage:
+      summary: The indicators that match "vwap"
+      value:
+        data:
+          - script_id: f786a24e-c425-51b6-acd1-0de32d7474df
+            name: VWAP with Standard Deviation Bands
+            description: VWAP anchored at the start of each UTC day, week or month with bands at ±1σ and ±2σ.
+            source: built_in
+            overlay: true
+            order_flow: true
+            inputs:
+              - { id: input_0, title: Anchor, type: string, default: Day, options: [Day, Week, Month] }
+              - { id: input_2, title: Band 1 multiplier, type: float, default: 1, min: 0.1, step: 0.1 }
+        next_cursor: null
+    ChartIndicator:
+      summary: The RSI on a chart
+      value:
+        id: 6f1e2d3c-4b5a-4968-8778-695a4b3c2d1e
+        layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f
+        chart_id: c-7Qm2
+        script_id: 2b7d4c1e-9f3a-4e6b-8c2d-1a5f7e9b3c4d
+        overlay: false
+        inputs: { input_0: 21 }
+    ChartIndicatorList:
+      summary: A chart with an RSI
+      value:
+        data:
+          - id: 6f1e2d3c-4b5a-4968-8778-695a4b3c2d1e
+            layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f
+            chart_id: c-7Qm2
+            script_id: 2b7d4c1e-9f3a-4e6b-8c2d-1a5f7e9b3c4d
+            overlay: false
+            inputs: { input_0: 21 }
+    IndicatorOutput:
+      summary: The RSI on the newest three hourly bars
+      value:
+        indicator_id: 6f1e2d3c-4b5a-4968-8778-695a4b3c2d1e
+        script_id: 2b7d4c1e-9f3a-4e6b-8c2d-1a5f7e9b3c4d
+        market: btcusdt
+        timeframe: 1h
+        ok: true
+        error: null
+        time: [1766052000000, 1766055600000, 1766059200000]
+        plots:
+          - { id: plot_0, title: RSI, values: [58.21, 64.87, 71.02] }
+        logs:
+          - { time: 1766059200000, level: info, message: 'RSI 71.02 above 70' }
+    IndicatorError:
+      summary: A script that stops while it runs
+      value:
+        indicator_id: 6f1e2d3c-4b5a-4968-8778-695a4b3c2d1e
+        script_id: 2b7d4c1e-9f3a-4e6b-8c2d-1a5f7e9b3c4d
+        market: btcusdt
+        timeframe: 1h
+        ok: false
+        error: 'array.get: Index 20 is out of bounds. Array size is 20 (line 4)'
+        time: []
+        plots: []
+        logs: []
   securitySchemes:
     apiKey:
       type: http
@@ -2392,6 +2932,18 @@ components:
         (the app's languages; any other reads in English). Without it, the
         language the user reads the app in.
       schema: { type: string, pattern: '^[a-z]{2}(-[A-Z]{2})?$' }
+    ScriptId:
+      name: script_id
+      in: path
+      required: true
+      description: One of your scripts (`Script.id`).
+      schema: { type: string, format: uuid }
+    IndicatorId:
+      name: indicator_id
+      in: path
+      required: true
+      description: An indicator on the chart (`ChartIndicator.id`).
+      schema: { type: string, minLength: 1, maxLength: 64 }
   headers:
     Request-Id:
       description: Identifies the request in logs and support.
@@ -2686,7 +3238,7 @@ components:
     Scope:
       type: string
       description: A permission of an API key. A write scope includes the read scope of the same things.
-      enum: [market:read, layouts:read, layouts:write, drawings:read, drawings:write, trading:read, trading:write, scripts:read]
+      enum: [market:read, layouts:read, layouts:write, drawings:read, drawings:write, trading:read, trading:write, scripts:read, scripts:write]
 
     Timeframe:
       type: string
@@ -2791,8 +3343,9 @@ components:
         script_checks_per_minute:
           type: integer
           description: |
-            Script checks (`checkScript`) per minute, per key; present for
-            keys with `scripts:read`. They do not count as writes. All of the
+            Script checks (`checkScript`) and indicator runs
+            (`getIndicatorOutput`) per minute, per key; present for keys with
+            `scripts:read`. They do not count as reads or writes. All of the
             account's keys together get twice this.
 
     Market:
@@ -3374,6 +3927,296 @@ components:
         message:
           type: string
           description: What is wrong, in English.
+
+    ScriptSummary:
+      type: object
+      description: One of your scripts.
+      required: [id, name, description, type, overlay, revision, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The script's id.
+        name:
+          type: string
+          description: The script's name, as the script editor lists it.
+        description:
+          type: string
+          description: What the script does, in your words; empty when not given.
+        type:
+          type: string
+          description: '`indicator`, `library` for a script that declares `library()`, or `tool` for a drawing tool made in the script editor.'
+          enum: [indicator, library, tool]
+        overlay:
+          type: boolean
+          description: The indicator draws on the price, not in a pane of its own.
+        revision:
+          type: integer
+          description: The number of the script's latest revision; every new source is a new one.
+        created_at:
+          type: string
+          format: date-time
+          description: When the script was created.
+        updated_at:
+          type: string
+          format: date-time
+          description: When the script last changed.
+
+    ScriptPage:
+      type: object
+      description: A page of your scripts.
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          description: The scripts of this page, the most recently changed first.
+          items: { $ref: '#/components/schemas/ScriptSummary' }
+        next_cursor: { $ref: '#/components/schemas/NextCursor' }
+
+    Script:
+      description: One of your scripts, with its source and its inputs.
+      allOf:
+        - $ref: '#/components/schemas/ScriptSummary'
+        - type: object
+          required: [source, inputs]
+          properties:
+            source:
+              type: string
+              description: The script's TScript source, as last saved.
+            inputs:
+              type: array
+              description: The script's inputs, as compiled from the source when it was saved; empty for a script that did not compile.
+              items: { $ref: '#/components/schemas/ScriptInput' }
+
+    ScriptInput:
+      type: object
+      description: An input of a script, a setting of its indicators.
+      required: [id, title, type, default]
+      properties:
+        id:
+          type: string
+          description: The input's id, the key of its value in an indicator's `inputs`.
+          examples: [input_0]
+        title:
+          type: string
+          description: The input's title in the indicator's settings.
+        type:
+          type: string
+          description: 'The input''s type: `int`, `float`, `bool`, `string`, `color`, `source`, `timeframe`, `symbol`, `session` and others.'
+        default:
+          description: The value the input has unless an indicator sets it.
+        min:
+          type: number
+          description: The smallest value of a number input; absent for no bound.
+        max:
+          type: number
+          description: The largest value of a number input; absent for no bound.
+        step:
+          type: number
+          description: The step of a number input; absent when not set.
+        options:
+          type: array
+          description: The values the input allows; absent when any value of its type is allowed.
+          items: { type: string }
+
+    ScriptCreate:
+      type: object
+      description: A new script.
+      additionalProperties: false
+      required: [name, source]
+      properties:
+        name:
+          type: string
+          description: The script's name.
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          description: What the script does.
+          maxLength: 2000
+        source:
+          type: string
+          description: The script's TScript source.
+          minLength: 1
+          maxLength: 200000
+
+    ScriptUpdate:
+      type: object
+      description: Changes to a script; fields left out keep their value. Set at least one.
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          description: The script's new name.
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          description: The script's new description.
+          maxLength: 2000
+        source:
+          type: string
+          description: The script's new TScript source, saved as a new revision.
+          minLength: 1
+          maxLength: 200000
+
+    Indicator:
+      type: object
+      description: An indicator you can put on a chart.
+      required: [script_id, name, description, source, overlay, order_flow, inputs]
+      properties:
+        script_id:
+          type: string
+          format: uuid
+          description: The indicator's script, the `script_id` that `addIndicator` takes.
+        name:
+          type: string
+          description: The indicator's name.
+        description:
+          type: string
+          description: What the indicator shows; empty when its author gives none.
+        source:
+          type: string
+          description: '`built_in` for an indicator by Tesseract Pro, `own` for one of your scripts, `shared` for one another user published or shared with you.'
+          enum: [built_in, own, shared]
+        overlay:
+          type: boolean
+          description: The indicator draws on the price, not in a pane of its own.
+        order_flow:
+          type: boolean
+          description: The indicator reads recorded trades and draws nothing on a market without them (`MarketCapabilities.trades`).
+        inputs:
+          type: array
+          description: The indicator's inputs with their defaults.
+          items: { $ref: '#/components/schemas/ScriptInput' }
+
+    IndicatorPage:
+      type: object
+      description: A page of indicators.
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          description: The indicators of this page, the best match first, then the built-in ones, then by name.
+          items: { $ref: '#/components/schemas/Indicator' }
+        next_cursor: { $ref: '#/components/schemas/NextCursor' }
+
+    ChartIndicator:
+      type: object
+      description: An indicator on a chart.
+      required: [id, layout_id, chart_id, script_id, overlay, inputs]
+      properties:
+        id:
+          type: string
+          description: The indicator's id on its layout.
+        layout_id:
+          type: string
+          format: uuid
+          description: The layout the indicator is on.
+        chart_id:
+          $ref: '#/components/schemas/ChartId'
+          description: The chart the indicator is on.
+        script_id:
+          type: string
+          format: uuid
+          description: The script the indicator runs.
+        overlay:
+          type: boolean
+          description: The indicator draws on the price, not in a pane of its own.
+        inputs:
+          type: object
+          description: The inputs the indicator sets, by input id; the others have their default.
+          additionalProperties: true
+
+    ChartIndicatorList:
+      type: object
+      description: The indicators on a chart.
+      required: [data]
+      properties:
+        data:
+          type: array
+          description: The indicators, those on the price first, each group in the order they were added.
+          items: { $ref: '#/components/schemas/ChartIndicator' }
+
+    ChartIndicatorCreate:
+      type: object
+      description: An indicator to put on a chart.
+      additionalProperties: false
+      required: [script_id]
+      properties:
+        script_id:
+          type: string
+          format: uuid
+          description: An indicator script you may use (one of yours, a built-in one or one shared with you).
+        inputs:
+          type: object
+          description: Values of the script's inputs by input id (`ScriptInput.id`), at most 64; the others keep their default.
+          additionalProperties: true
+
+    IndicatorOutput:
+      type: object
+      description: What an indicator draws on the newest bars of its chart, or why it does not run.
+      required: [indicator_id, script_id, market, timeframe, ok, error, time, plots, logs]
+      properties:
+        indicator_id:
+          type: string
+          description: The indicator.
+        script_id:
+          type: string
+          format: uuid
+          description: The script it runs.
+        market: { $ref: '#/components/schemas/MarketId' }
+        timeframe: { $ref: '#/components/schemas/Timeframe' }
+        ok:
+          type: boolean
+          description: The indicator ran; `false` with `error` when it did not.
+        error:
+          type: [string, 'null']
+          description: Why the indicator did not run (a compile error, or an error while it ran), as the chart shows it; `null` when it ran.
+        time:
+          type: array
+          description: The opening times of the bars, oldest first, epoch milliseconds; empty when it did not run.
+          items: { type: integer, format: int64 }
+        plots:
+          type: array
+          description: The indicator's plots, in the order the script declares them.
+          items: { $ref: '#/components/schemas/IndicatorPlot' }
+        logs:
+          type: array
+          description: The last 50 messages the script logged over the run.
+          items: { $ref: '#/components/schemas/IndicatorLog' }
+
+    IndicatorPlot:
+      type: object
+      description: One plot of an indicator.
+      required: [id, title, values]
+      properties:
+        id:
+          type: string
+          description: The plot's id in the script's output.
+        title:
+          type: string
+          description: The plot's title; empty when the script gives none.
+        values:
+          type: array
+          description: The plot's value on each bar of `time`; `null` where it has none.
+          items: { type: [number, 'null'] }
+
+    IndicatorLog:
+      type: object
+      description: A message a script logged.
+      required: [time, level, message]
+      properties:
+        time:
+          type: integer
+          format: int64
+          description: The opening time of the bar it was logged on, epoch milliseconds.
+        level:
+          type: string
+          description: '`info`, `warn` or `error`.'
+        message:
+          type: string
+          description: The message.
 
     Point:
       type: object

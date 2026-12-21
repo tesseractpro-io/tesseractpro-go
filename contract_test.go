@@ -85,6 +85,20 @@ var openAPITypes = map[string]any{
 	"ScriptCheckRequest":   ScriptCheckRequest{},
 	"ScriptCheck":          ScriptCheck{},
 	"ScriptDiagnostic":     ScriptDiagnostic{},
+	"ScriptSummary":        ScriptSummary{},
+	"ScriptPage":           ScriptPage{},
+	"Script":               Script{},
+	"ScriptInput":          ScriptInput{},
+	"ScriptCreate":         ScriptCreate{},
+	"ScriptUpdate":         ScriptUpdate{},
+	"Indicator":            Indicator{},
+	"IndicatorPage":        IndicatorPage{},
+	"ChartIndicator":       ChartIndicator{},
+	"ChartIndicatorList":   ChartIndicatorList{},
+	"ChartIndicatorCreate": ChartIndicatorCreate{},
+	"IndicatorOutput":      IndicatorOutput{},
+	"IndicatorPlot":        IndicatorPlot{},
+	"IndicatorLog":         IndicatorLog{},
 }
 
 // asyncAPITypes maps the component schemas of spec/asyncapi.yaml to their
@@ -400,6 +414,14 @@ var operationCalls = map[string]func(ctx context.Context, c *Client) error{
 	},
 	"listViews": func(ctx context.Context, c *Client) error { _, err := c.Views.List(ctx); return err },
 	"getView":   func(ctx context.Context, c *Client) error { _, err := c.Views.Get(ctx, ViewCurrent); return err },
+	"addViewIndicator": func(ctx context.Context, c *Client) error {
+		_, err := c.Views.AddIndicator(ctx, ViewCurrent, ChartIndicatorCreate{ScriptID: testScriptID})
+		return err
+	},
+	"listIndicators": func(ctx context.Context, c *Client) error {
+		_, err := c.Indicators.List(ctx, &ListIndicatorsParams{Query: "vwap"})
+		return err
+	},
 	"setChartView": func(ctx context.Context, c *Client) error {
 		_, err := c.Views.SetRange(ctx, ViewCurrent, ViewRange{Span: Ptr("2W")})
 		return err
@@ -485,6 +507,37 @@ var operationCalls = map[string]func(ctx context.Context, c *Client) error{
 	},
 	"getDoc": func(ctx context.Context, c *Client) error {
 		_, err := c.Docs.Get(ctx, DocBookTScript, &GetDocParams{Path: "reference/ta", Language: "nl"})
+		return err
+	},
+	"listScripts": func(ctx context.Context, c *Client) error {
+		_, err := c.Scripts.List(ctx, &ListParams{Limit: 20})
+		return err
+	},
+	"getScript": func(ctx context.Context, c *Client) error {
+		_, err := c.Scripts.Get(ctx, testScriptID)
+		return err
+	},
+	"createScript": func(ctx context.Context, c *Client) error {
+		_, err := c.Scripts.Create(ctx, ScriptCreate{Name: "RSI", Source: "//@version=6\nindicator(\"RSI\")\nplot(close)\n"})
+		return err
+	},
+	"updateScript": func(ctx context.Context, c *Client) error {
+		_, err := c.Scripts.Update(ctx, testScriptID, ScriptUpdate{Name: Ptr("RSI 70/30")})
+		return err
+	},
+	"listChartIndicators": func(ctx context.Context, c *Client) error {
+		_, err := c.Layouts.Charts.Indicators.List(ctx, testLayoutID, "c1")
+		return err
+	},
+	"addIndicator": func(ctx context.Context, c *Client) error {
+		_, err := c.Layouts.Charts.Indicators.Add(ctx, testLayoutID, "c1", ChartIndicatorCreate{ScriptID: testScriptID, Inputs: map[string]any{"input_0": 21}})
+		return err
+	},
+	"removeIndicator": func(ctx context.Context, c *Client) error {
+		return c.Layouts.Charts.Indicators.Remove(ctx, testLayoutID, "c1", testIndicatorID)
+	},
+	"getIndicatorOutput": func(ctx context.Context, c *Client) error {
+		_, err := c.Layouts.Charts.Indicators.Output(ctx, testLayoutID, "c1", testIndicatorID, &IndicatorOutputParams{Bars: 10})
 		return err
 	},
 	"checkScript": func(ctx context.Context, c *Client) error {

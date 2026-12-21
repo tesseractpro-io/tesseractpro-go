@@ -61,8 +61,8 @@ type ViewRange struct {
 	End *int64 `json:"end,omitempty"`
 }
 
-// ViewsService reads the charts open in the app (scope layouts:read) and
-// zooms and scrolls them (scope layouts:write).
+// ViewsService reads the charts open in the app (scope layouts:read), zooms
+// and scrolls them and puts indicators on them (scope layouts:write).
 type ViewsService struct{ client *Client }
 
 func viewPath(viewID string) string { return "/views/" + pathEscape(viewID) }
@@ -94,4 +94,10 @@ func (s *ViewsService) SetRange(ctx context.Context, viewID string, r ViewRange,
 		return nil, err
 	}
 	return &out, nil
+}
+
+// AddIndicator puts an indicator script on the view's chart
+// (addViewIndicator); open apps show it at once.
+func (s *ViewsService) AddIndicator(ctx context.Context, viewID string, indicator ChartIndicatorCreate, opts ...RequestOption) (*ChartIndicator, error) {
+	return call[ChartIndicator](ctx, s.client, http.MethodPost, viewPath(viewID)+"/indicators", nil, indicator, opts)
 }

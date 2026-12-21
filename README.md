@@ -111,6 +111,8 @@ Method names follow the `operationId`s of the API.
 | `client.Markets` | `List`, `ListAll`, `Get`, `Quotes`, `Candles`, `CandlesAll`, `Trades`, `TradesAll` | `market:read` |
 | `client.Layouts` | `List`, `ListAll`, `Get` | `layouts:read` |
 | `client.Layouts.Charts` | `Get`, `Update` | `layouts:read`, `layouts:write` |
+| `client.Views` | `List`, `Get`, `SetRange`, `AddIndicator` | `layouts:read`, `layouts:write` |
+| `client.Indicators` | `List`, `ListAll` | `layouts:read` |
 | `client.DrawingTools` | `List` | `drawings:read` |
 | `client.Drawings` | `List`, `ListAll`, `Create`, `Get`, `Update`, `Delete` | `drawings:read`, `drawings:write` |
 | `client.Trading.Accounts` | `List`, `Create`, `Get`, `Delete`, `Reset`, `Balance` | `trading:read`, `trading:write` |
@@ -119,7 +121,8 @@ Method names follow the `operationId`s of the API.
 | `client.Trading.Fills` | `List`, `ListAll` | `trading:read` |
 | `client.Realtime` | `CreateToken`, `Connect` | any |
 | `client.Docs` | `Search`, `Get` | any |
-| `client.Scripts` | `Check` | `scripts:read` |
+| `client.Scripts` | `List`, `ListAll`, `Get`, `Create`, `Update`, `Check` | `scripts:read`, `scripts:write` |
+| `client.Layouts.Charts.Indicators` | `List`, `Add`, `Remove`, `Output` | `layouts:read`, `layouts:write` |
 
 Market-data times (`Candle.Time`, `Trade.Time`, `Point.Time`) are Unix epoch milliseconds, as in
 the API; `Candle.OpenTime`, `Trade.ExecutedAt` and `tesseractpro.PointAt` convert. Optional

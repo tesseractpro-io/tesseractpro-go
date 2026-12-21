@@ -1,0 +1,4 @@
+{
+  "name": "RSI",
+  "source": "//@version=6\nindicator(\"RSI\")\nplot(close)\n"
+}

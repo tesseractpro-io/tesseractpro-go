@@ -5,6 +5,7 @@ import (
 	"iter"
 	"net/http"
 	"net/url"
+	"strconv"
 )
 
 // ListParams pages a listing.
@@ -77,7 +78,52 @@ func (s *LayoutsService) Get(ctx context.Context, layoutID string, opts ...Reque
 }
 
 // ChartsService reads and changes the charts of a layout.
-type ChartsService struct{ client *Client }
+type ChartsService struct {
+	client *Client
+	// Indicators puts indicator scripts on a chart and reads what they draw.
+	Indicators *IndicatorsService
+}
+
+// IndicatorsService works with the indicators on a chart. Scopes
+// layouts:read and layouts:write.
+type IndicatorsService struct{ client *Client }
+
+func indicatorPath(layoutID, chartID, indicatorID string) string {
+	return chartPath(layoutID, chartID) + "/indicators/" + pathEscape(indicatorID)
+}
+
+// List returns the indicators on a chart (listChartIndicators).
+func (s *IndicatorsService) List(ctx context.Context, layoutID, chartID string, opts ...RequestOption) ([]ChartIndicator, error) {
+	out, err := call[ChartIndicatorList](ctx, s.client, http.MethodGet, chartPath(layoutID, chartID)+"/indicators", nil, nil, opts)
+	if err != nil {
+		return nil, err
+	}
+	return out.Data, nil
+}
+
+// Add puts an indicator script on a chart (addIndicator); open apps show it
+// at once. Pass WithIfMatch or WithIfMatchResource to add it only while the
+// layout is unchanged. Scope layouts:write.
+func (s *IndicatorsService) Add(ctx context.Context, layoutID, chartID string, indicator ChartIndicatorCreate, opts ...RequestOption) (*ChartIndicator, error) {
+	return call[ChartIndicator](ctx, s.client, http.MethodPost, chartPath(layoutID, chartID)+"/indicators", nil, indicator, opts)
+}
+
+// Remove takes an indicator off a chart (removeIndicator). Scope
+// layouts:write.
+func (s *IndicatorsService) Remove(ctx context.Context, layoutID, chartID, indicatorID string, opts ...RequestOption) error {
+	_, err := s.client.do(ctx, http.MethodDelete, indicatorPath(layoutID, chartID, indicatorID), nil, nil, nil, opts)
+	return err
+}
+
+// Output runs an indicator over the chart's newest bars and returns its
+// plots, or the error that stops it (getIndicatorOutput).
+func (s *IndicatorsService) Output(ctx context.Context, layoutID, chartID, indicatorID string, params *IndicatorOutputParams, opts ...RequestOption) (*IndicatorOutput, error) {
+	q := url.Values{}
+	if params != nil && params.Bars > 0 {
+		q.Set("bars", strconv.Itoa(params.Bars))
+	}
+	return call[IndicatorOutput](ctx, s.client, http.MethodGet, indicatorPath(layoutID, chartID, indicatorID)+"/output", q, nil, opts)
+}
 
 func chartPath(layoutID, chartID string) string {
 	return "/layouts/" + pathEscape(layoutID) + "/charts/" + pathEscape(chartID)
