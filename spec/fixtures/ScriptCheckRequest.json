@@ -1,0 +1,3 @@
+{
+  "source": "//@version=6\nindicator(\"RSI\")\nplot(ta.rsi(close, 14))\n"
+}

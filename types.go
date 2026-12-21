@@ -158,6 +158,10 @@ type RateLimits struct {
 	// as writes (WritesPerMinute). All of the account's keys together get
 	// twice this. 0 for keys without trading:write.
 	OrdersPerMinute int `json:"orders_per_minute,omitempty"`
+	// ScriptChecksPerMinute is script checks (Scripts.Check) per minute per
+	// key; they do not count as writes. All of the account's keys together
+	// get twice this. 0 for keys without scripts:read.
+	ScriptChecksPerMinute int `json:"script_checks_per_minute,omitempty"`
 }
 
 // Market is an active market.

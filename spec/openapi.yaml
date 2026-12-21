@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tesseract Pro Public API
-  version: 1.0.0-draft.11
+  version: 1.0.0-draft.12
   summary: Market data, layouts, charts and drawings for Tesseract Pro accounts on the Pro plan.
   description: |
     The public REST API of Tesseract Pro, version 1. The official
@@ -34,11 +34,13 @@ info:
     | `drawings:write` | creating, changing and deleting drawings |
     | `trading:read` | paper trading accounts, balances, positions, orders and fills; trading channels |
     | `trading:write` | creating, resetting and deleting paper trading accounts; placing, moving and cancelling orders; stop loss, take profit and closing positions |
+    | `scripts:read` | checking TScript scripts |
 
     `layouts:write` implies `layouts:read`, `drawings:write` implies
     `drawings:read`, and `trading:write` implies `trading:read`. A key gets
-    `trading:write` only when its owner chooses it explicitly. An operation
-    states its scope in its `security` requirement and in `x-scope`.
+    `trading:write` only when its owner chooses it explicitly. Searching
+    and reading the documentation needs no scope. An operation states its
+    scope in its `security` requirement and in `x-scope`.
 
     ## Conventions
 
@@ -70,9 +72,9 @@ info:
     response carries `RateLimit-Limit`, `RateLimit-Remaining` and
     `RateLimit-Reset` for the bucket the request used; a `429` adds
     `Retry-After`. Default budgets per minute: 600 reads, 120 writes, 20
-    realtime token exchanges per key; twice that per user. A key may spend
-    up to 100 reads, 20 writes or 20 token exchanges at once; the budget
-    refills evenly over the minute. A key that hits its limit more than 600
+    realtime token exchanges and 30 script checks per key; twice that per
+    user. A key may spend up to 100 reads, 20 writes, 20 token exchanges or
+    10 script checks at once; the budget refills evenly over the minute. A key that hits its limit more than 600
     times in 10 minutes is blocked for 15 minutes (`api-key-blocked`).
     After 20 requests with keys that are not valid within a minute, an
     address gets `429` for 10 minutes.
@@ -121,6 +123,10 @@ tags:
       Paper trading: accounts with play money, their balances, orders,
       positions and fills. Orders fill at live prices and nothing reaches a
       real broker.
+  - name: docs
+    description: The documentation of Tesseract Pro, searched and read as Markdown.
+  - name: scripts
+    description: TScript scripts.
 
 paths:
   /me:
@@ -1581,6 +1587,163 @@ paths:
         '500': { $ref: '#/components/responses/Internal' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
+  /docs/search:
+    get:
+      operationId: searchDocs
+      summary: Search the documentation
+      description: |
+        Searches the Tesseract Pro documentation: the user manual (`manual`),
+        the TScript handbook with its reference and cookbook (`tscript`) and
+        this API's documentation (`api`), the books the app shows under
+        Docs. Each page that matches is listed once, at its best section,
+        the best match first; read it with `getDoc`.
+
+        Pages are searched as read in `language`, else in the language the
+        user reads the app in (English where a page has no current
+        translation), and in English, since a query may be in either.
+      tags: [docs]
+      x-scope: any
+      security:
+        - apiKey: []
+      parameters:
+        - name: query
+          in: query
+          required: true
+          description: The words to find, such as `relative strength index` or `ta.rsi`.
+          schema: { type: string, minLength: 1, maxLength: 200 }
+        - name: book
+          in: query
+          description: Only this book; every book without it.
+          schema: { $ref: '#/components/schemas/DocBook' }
+        - $ref: '#/components/parameters/DocLanguage'
+        - name: limit
+          in: query
+          description: Pages at most.
+          schema: { type: integer, minimum: 1, maximum: 50, default: 10 }
+      responses:
+        '200':
+          description: The pages that match, the best first.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DocHitList' }
+              examples:
+                docHitList: { $ref: '#/components/examples/DocHitList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /docs/{book}/page:
+    get:
+      operationId: getDoc
+      summary: A page of the documentation
+      description: |
+        One page of a book as Markdown, in `language`, else in the language
+        the user reads the app in; in English when the page has no current
+        translation (`language` in the answer says which). Without `path`,
+        the book's start page. Links between pages are app paths such as
+        `/docs/tscript/reference/ta#ta.rsi`: the book (`tscript`), then the
+        page's `path` (`reference/ta`), then a section.
+      tags: [docs]
+      x-scope: any
+      security:
+        - apiKey: []
+      parameters:
+        - name: book
+          in: path
+          required: true
+          description: The book.
+          schema: { $ref: '#/components/schemas/DocBook' }
+        - name: path
+          in: query
+          description: The page's path in the book (`DocHit.path`); the start page without it.
+          schema: { $ref: '#/components/schemas/DocPath' }
+        - $ref: '#/components/parameters/DocLanguage'
+      responses:
+        '200':
+          description: The page.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DocPage' }
+              examples:
+                docPage: { $ref: '#/components/examples/DocPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /scripts/check:
+    post:
+      operationId: checkScript
+      summary: Check a TScript script
+      description: |
+        Checks a TScript script the way the app's script editor does:
+        parses and compiles it and reports every error, warning and note
+        with its line and column (both from 1). The script does not run
+        and is not saved: a check changes nothing, so a retry needs no
+        `Idempotency-Key`. `ok` is `true` when the script has no errors.
+
+        Libraries the script imports are resolved as when it is saved: an
+        import of a library that does not exist, or that the user may not
+        use, is an error on its line. The script checks budget is
+        `RateLimits.script_checks_per_minute`.
+      tags: [scripts]
+      x-scope: scripts:read
+      security:
+        - apiKey: [scripts:read]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScriptCheckRequest' }
+            example:
+              source: |
+                //@version=6
+                indicator("RSI bands")
+                r = ta.rsi(close, 14)
+                plot(r, "RSI")
+                hline(70)
+                hline(30)
+      responses:
+        '200':
+          description: What the check found.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScriptCheck' }
+              examples:
+                scriptCheck: { $ref: '#/components/examples/ScriptCheck' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
 components:
   examples:
     Me:
@@ -2089,6 +2252,53 @@ components:
             created_at: '2026-12-19T10:05:51.904Z'
         next_cursor: null
 
+    DocHitList:
+      summary: A search of the TScript handbook
+      value:
+        data:
+          - book: tscript
+            path: reference/ta
+            language: en
+            title: ta — technical analysis
+            section: ta.rsi
+            heading: ta.rsi
+            url: https://app.tesseractpro.io/docs/tscript/reference/ta#ta.rsi
+            snippet: 'ta.rsi(source, length) → series float Relative strength index: the ratio of gains to losses, both smoothed with Wilder''s average, scaled to 0–100. Parameters…'
+          - book: tscript
+            path: cookbook/rsi-divergence
+            language: en
+            title: RSI with divergence detection
+            section: null
+            heading: null
+            url: https://app.tesseractpro.io/docs/tscript/cookbook/rsi-divergence
+            snippet: The RSI with regular bullish and bearish divergences. A bullish divergence is a lower low in the price with a higher low in the RSI…
+    DocPage:
+      summary: A reference page of the TScript handbook
+      value:
+        book: tscript
+        path: reference/barstate
+        language: en
+        title: barstate — where the script is in the data
+        lead: Boolean variables that tell the script which bar it is running on, and whether that bar is historical, the realtime bar, or closing.
+        url: https://app.tesseractpro.io/docs/tscript/reference/barstate
+        markdown: |
+          ## Contents
+
+          | Name | Description |
+          |---|---|
+          | [`barstate.isfirst`](/docs/tscript/reference/barstate#barstate.isfirst) | `true` on the oldest bar of the chart, the script's first run. |
+          | [`barstate.islast`](/docs/tscript/reference/barstate#barstate.islast) | `true` on the newest bar of the chart. |
+    ScriptCheck:
+      summary: A script with an error
+      value:
+        ok: false
+        diagnostics:
+          - severity: error
+            line: 3
+            column: 5
+            end_line: 3
+            end_column: 21
+            message: 'syntax error: unmatched parentheses in function call (near ''ta.rsi(close, 14'')'
   securitySchemes:
     apiKey:
       type: http
@@ -2174,6 +2384,14 @@ components:
       required: true
       schema: { type: string, format: uuid }
 
+    DocLanguage:
+      name: language
+      in: query
+      description: |
+        The language to read in, a language code such as `nl` or `pt-BR`
+        (the app's languages; any other reads in English). Without it, the
+        language the user reads the app in.
+      schema: { type: string, pattern: '^[a-z]{2}(-[A-Z]{2})?$' }
   headers:
     Request-Id:
       description: Identifies the request in logs and support.
@@ -2468,7 +2686,7 @@ components:
     Scope:
       type: string
       description: A permission of an API key. A write scope includes the read scope of the same things.
-      enum: [market:read, layouts:read, layouts:write, drawings:read, drawings:write, trading:read, trading:write]
+      enum: [market:read, layouts:read, layouts:write, drawings:read, drawings:write, trading:read, trading:write, scripts:read]
 
     Timeframe:
       type: string
@@ -2570,6 +2788,12 @@ components:
             Trading writes per minute, per key; present for keys with
             `trading:write`. They also count as writes. All of the account's
             keys together get twice this.
+        script_checks_per_minute:
+          type: integer
+          description: |
+            Script checks (`checkScript`) per minute, per key; present for
+            keys with `scripts:read`. They do not count as writes. All of the
+            account's keys together get twice this.
 
     Market:
       type: object
@@ -3021,6 +3245,135 @@ components:
           type: array
           description: The built-in tools, then the owner's TScript drawing tools.
           items: { $ref: '#/components/schemas/DrawingTool' }
+
+    DocBook:
+      type: string
+      description: 'A book of the documentation: `manual` (the user manual), `tscript` (the TScript handbook, its reference and cookbook) or `api` (this API).'
+      enum: [manual, tscript, api]
+
+    DocPath:
+      type: string
+      description: A page's path in its book, as in its app path `/docs/<book>/<path>`.
+      pattern: '^[a-z0-9][a-z0-9._/-]{0,199}$'
+      examples: [reference/ta, guides/getting-started, add-an-indicator]
+
+    DocHit:
+      type: object
+      description: A page that matches a search, at the section that matches best.
+      required: [book, path, language, title, section, heading, url, snippet]
+      properties:
+        book: { $ref: '#/components/schemas/DocBook' }
+        path: { $ref: '#/components/schemas/DocPath' }
+        language:
+          type: string
+          description: The language of the text that matched, `en` for the English page.
+        title:
+          type: string
+          description: The page's title.
+        section:
+          type: [string, 'null']
+          description: The anchor of the section that matches best; `null` for the top of the page.
+        heading:
+          type: [string, 'null']
+          description: The heading of that section; `null` for the top of the page.
+        url:
+          type: string
+          format: uri
+          description: Where the app shows the page, at that section.
+        snippet:
+          type: string
+          description: The section's text around the first word found, at most about 200 characters.
+
+    DocHitList:
+      type: object
+      description: The pages that match a search.
+      required: [data]
+      properties:
+        data:
+          type: array
+          description: The pages, the best match first; empty when nothing matches.
+          items: { $ref: '#/components/schemas/DocHit' }
+
+    DocPage:
+      type: object
+      description: A page of the documentation.
+      required: [book, path, language, title, lead, url, markdown]
+      properties:
+        book: { $ref: '#/components/schemas/DocBook' }
+        path: { $ref: '#/components/schemas/DocPath' }
+        language:
+          type: string
+          description: The language the page is in, `en` where it has no current translation.
+        title:
+          type: string
+          description: The page's title.
+        lead:
+          type: string
+          description: The page's first sentence; empty on pages without one.
+        url:
+          type: string
+          format: uri
+          description: Where the app shows the page.
+        markdown:
+          type: string
+          description: |
+            The page's text as Markdown, without its title and lead. Links
+            to other pages are app paths (`/docs/<book>/<path>#<section>`);
+            screenshots are left out.
+
+    ScriptCheckRequest:
+      type: object
+      description: A script to check.
+      additionalProperties: false
+      required: [source]
+      properties:
+        source:
+          type: string
+          description: The script's TScript source.
+          minLength: 1
+          maxLength: 200000
+
+    ScriptCheck:
+      type: object
+      description: What checking a script found.
+      required: [ok, diagnostics]
+      properties:
+        ok:
+          type: boolean
+          description: '`true` when the script has no errors: it compiles and can be saved and added to a chart.'
+        diagnostics:
+          type: array
+          description: The errors, warnings and notes, in the order the check found them; empty for a clean script.
+          items: { $ref: '#/components/schemas/ScriptDiagnostic' }
+
+    ScriptDiagnostic:
+      type: object
+      description: An error, warning or note on a part of a script.
+      required: [severity, line, column, end_line, end_column, message]
+      properties:
+        severity:
+          type: string
+          description: '`error` keeps the script from compiling; `warning` and `info` do not.'
+          enum: [error, warning, info]
+        line:
+          type: integer
+          minimum: 1
+          description: The line where the part starts, from 1.
+        column:
+          type: integer
+          minimum: 1
+          description: The column where the part starts, from 1, in characters.
+        end_line:
+          type: integer
+          minimum: 1
+          description: The line where the part ends.
+        end_column:
+          type: integer
+          minimum: 1
+          description: The column just after the part's last character.
+        message:
+          type: string
+          description: What is wrong, in English.
 
     Point:
       type: object

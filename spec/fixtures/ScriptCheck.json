@@ -1,0 +1,13 @@
+{
+  "ok": false,
+  "diagnostics": [
+    {
+      "severity": "error",
+      "line": 3,
+      "column": 5,
+      "end_line": 3,
+      "end_column": 21,
+      "message": "syntax error: unmatched parentheses in function call"
+    }
+  ]
+}

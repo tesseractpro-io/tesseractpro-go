@@ -33,7 +33,7 @@ const (
 	Version = "0.1.0" // x-release-please-version
 	// SpecVersion is the version of the API contract (spec/VERSION) this
 	// library is built from.
-	SpecVersion = "1.0.0-draft.11"
+	SpecVersion = "1.0.0-draft.12"
 
 	// DefaultBaseURL is the production endpoint of API version 1.
 	DefaultBaseURL = "https://api.tesseractpro.io/v1"
@@ -76,6 +76,10 @@ type Client struct {
 	// Realtime exchanges the key for connection tokens and opens realtime
 	// connections.
 	Realtime *RealtimeService
+	// Docs searches and reads the documentation.
+	Docs *DocsService
+	// Scripts checks TScript scripts.
+	Scripts *ScriptsService
 }
 
 // Option configures a Client.
@@ -144,6 +148,8 @@ func NewClient(opts ...Option) (*Client, error) {
 	c.DrawingTools = &DrawingToolsService{c}
 	c.Drawings = &DrawingsService{c}
 	c.Trading = newTradingService(c)
+	c.Docs = &DocsService{c}
+	c.Scripts = &ScriptsService{c}
 	c.Realtime = &RealtimeService{c}
 	return c, nil
 }
