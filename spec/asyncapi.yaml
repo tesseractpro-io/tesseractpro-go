@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Tesseract Pro Public Realtime API
-  version: 1.0.0-draft.8
+  version: 1.0.0-draft.11
   description: |
     Realtime channels of the Tesseract Pro public API, version 1. The REST
     API is specified in the companion OpenAPI document, served next to this

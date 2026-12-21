@@ -1,0 +1,15 @@
+{
+  "id": "v-8Kq2mZ4tW1",
+  "label": "Chrome on macOS",
+  "device": "desktop",
+  "current": true,
+  "layout_id": "5a7b9c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d",
+  "chart_id": "c1",
+  "market": "btcusdt",
+  "timeframe": "1h",
+  "visible_start": 1764849600000,
+  "visible_end": 1766055600000,
+  "live": true,
+  "opened_at": "2026-12-18T08:01:12Z",
+  "last_active_at": "2026-12-18T10:59:41Z"
+}

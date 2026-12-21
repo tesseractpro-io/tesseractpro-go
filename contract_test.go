@@ -45,6 +45,9 @@ var openAPITypes = map[string]any{
 	"Layout":               Layout{},
 	"Chart":                Chart{},
 	"ChartUpdate":          ChartUpdate{},
+	"View":                 View{},
+	"ViewList":             ViewList{},
+	"ViewRange":            ViewRange{},
 	"DrawingTool":          DrawingTool{},
 	"DrawingToolConstant":  DrawingToolConstant{},
 	"DrawingToolList":      DrawingToolList{},
@@ -385,6 +388,12 @@ var operationCalls = map[string]func(ctx context.Context, c *Client) error{
 	},
 	"updateChart": func(ctx context.Context, c *Client) error {
 		_, err := c.Layouts.Charts.Update(ctx, testLayoutID, "c1", ChartUpdate{Timeframe: Ptr(Timeframe("4h"))})
+		return err
+	},
+	"listViews": func(ctx context.Context, c *Client) error { _, err := c.Views.List(ctx); return err },
+	"getView":   func(ctx context.Context, c *Client) error { _, err := c.Views.Get(ctx, ViewCurrent); return err },
+	"setChartView": func(ctx context.Context, c *Client) error {
+		_, err := c.Views.SetRange(ctx, ViewCurrent, ViewRange{Span: Ptr("2W")})
 		return err
 	},
 	"listDrawingTools": func(ctx context.Context, c *Client) error { _, err := c.DrawingTools.List(ctx); return err },
