@@ -2911,7 +2911,7 @@ components:
             - type: string
               format: date-time
             - type: 'null'
-          description: When the user last interacted with the tab; `null` when not yet.
+          description: When the user last interacted with the tab; `null` while the user has not interacted with it since it opened.
 
     ViewList:
       type: object
@@ -2944,12 +2944,12 @@ components:
           type: integer
           format: int64
           minimum: 0
-          description: The first time to show, epoch ms; not in the future. Without `end`, everything up to the newest bar.
+          description: The first time to show, epoch ms; at most now. Without `end`, everything up to the newest bar.
         end:
           type: integer
           format: int64
           minimum: 0
-          description: The last time to show, epoch ms; not in the future. Alone, the zoom stays and the chart scrolls to it.
+          description: The last time to show, epoch ms; at most now. Alone, the zoom stays and the chart scrolls to it.
 
     DrawingTool:
       type: object
