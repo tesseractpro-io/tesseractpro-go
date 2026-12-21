@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tesseract Pro Public API
-  version: 1.0.0-draft.8
+  version: 1.0.0-draft.11
   summary: Market data, layouts, charts and drawings for Tesseract Pro accounts on the Pro plan.
   description: |
     The public REST API of Tesseract Pro, version 1. The official
@@ -28,8 +28,8 @@ info:
     | Scope | Grants |
     |---|---|
     | `market:read` | markets, quotes, candles, trades; market channels |
-    | `layouts:read` | layouts and their charts; layout events |
-    | `layouts:write` | changing a chart's market and timeframe |
+    | `layouts:read` | layouts and their charts; the charts open in the app; layout events |
+    | `layouts:write` | changing a chart's market and timeframe; zooming and scrolling a chart open in the app |
     | `drawings:read` | drawings and drawing tools; drawing events |
     | `drawings:write` | creating, changing and deleting drawings |
     | `trading:read` | paper trading accounts, balances, positions, orders and fills; trading channels |
@@ -108,6 +108,10 @@ tags:
     description: Markets, quotes, candles and trades.
   - name: layouts
     description: Layouts and the charts in them.
+  - name: views
+    description: |
+      The charts open in the app: one view per browser tab, window or phone
+      showing the app, with the chart it shows and the bars on screen.
   - name: drawings
     description: Drawings on charts and the tools that make them.
   - name: realtime
@@ -510,6 +514,143 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /views:
+    get:
+      operationId: listViews
+      summary: The charts open in the app
+      description: |
+        One view per browser tab, window or phone that shows the app: the
+        layout and the chart it shows (the focused one when the layout holds
+        several), that chart's market, timeframe and the bars on screen.
+        The current view comes first: the one the user interacted with last
+        (focus, click, scroll, key). A view ends within two minutes of its
+        tab closing; nothing is kept once it is gone.
+      tags: [views]
+      x-scope: layouts:read
+      security:
+        - apiKey: [layouts:read]
+      responses:
+        '200':
+          description: Every open view, the current one first.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ViewList' }
+              examples:
+                viewList: { $ref: '#/components/examples/ViewList' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /views/{view_id}:
+    get:
+      operationId: getView
+      summary: One chart open in the app
+      description: |
+        A view by its id, or the current view with `current`: the chart the
+        user interacted with last. The bars on screen run from
+        `visible_start` to `visible_end`; `listCandles` with `start` at
+        `visible_start` and `end` just after `visible_end` reads them.
+      tags: [views]
+      x-scope: layouts:read
+      security:
+        - apiKey: [layouts:read]
+      parameters:
+        - $ref: '#/components/parameters/ViewId'
+      responses:
+        '200':
+          description: The view.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/View' }
+              examples:
+                view: { $ref: '#/components/examples/View' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ViewNotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /views/{view_id}/range:
+    put:
+      operationId: setChartView
+      summary: Zoom and scroll a chart open in the app
+      description: |
+        Shows a time range on the view's chart, live in that tab only, as if
+        the user zoomed and scrolled there; other tabs stay as they are.
+        Give `span` for the newest bars (`2W`: the last two
+        weeks, following new bars), `span` and `end` for the span ending at
+        `end`, `start` and `end` for exactly that range, `start` alone for
+        everything since `start`, or `end` alone to keep the zoom and scroll
+        so that `end` is the last bar on screen. Spans count calendar time,
+        so two weeks of a market that closes at weekends hold ten trading
+        days.
+
+        The answer is the view as its tab reports it with the range applied
+        (`200`). When the tab has not confirmed within five seconds, the
+        answer is the view as it was (`202`): the tab applies the range when
+        it can. Repeating the request shows the same range again.
+      tags: [views]
+      x-scope: layouts:write
+      security:
+        - apiKey: [layouts:write]
+      parameters:
+        - $ref: '#/components/parameters/ViewId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ViewRange' }
+            example: { span: 2W }
+      responses:
+        '200':
+          description: The view with the range applied.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/View' }
+              examples:
+                view: { $ref: '#/components/examples/View' }
+        '202':
+          description: The range was sent; the tab has not confirmed it yet. The view as it was.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/View' }
+              examples:
+                view: { $ref: '#/components/examples/View' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ViewNotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/Internal' }
@@ -1552,10 +1693,56 @@ components:
         updated_at: '2026-12-18T10:14:59Z'
         charts:
           - { id: c-7Qm2, layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f, market: btcusdt, timeframe: 1h, placement: tiled }
-          - { id: c-k91X, layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f, market: null, timeframe: 1D, placement: tiled }
+          - { id: c-k91X, layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f, market: btcusdt, timeframe: 1D, placement: tiled }
     Chart:
       summary: A chart with its own market
       value: { id: c-7Qm2, layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f, market: ethusdt, timeframe: 4h, placement: tiled }
+    ViewList:
+      summary: A desktop tab in use and a phone
+      value:
+        data:
+          - id: v-8Kq2mZ4tW1
+            label: Chrome on macOS
+            device: desktop
+            current: true
+            layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f
+            chart_id: c-7Qm2
+            market: btcusdt
+            timeframe: 1h
+            visible_start: 1764849600000
+            visible_end: 1766055600000
+            live: true
+            opened_at: '2026-12-18T08:01:12Z'
+            last_active_at: '2026-12-18T10:59:41Z'
+          - id: v-Pz30cLq9Xe
+            label: Safari on iOS
+            device: phone
+            current: false
+            layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f
+            chart_id: c-k91X
+            market: ethusdt
+            timeframe: 4h
+            visible_start: 1763380800000
+            visible_end: 1766044800000
+            live: true
+            opened_at: '2026-12-17T21:40:03Z'
+            last_active_at: null
+    View:
+      summary: The current view showing the last two weeks
+      value:
+        id: v-8Kq2mZ4tW1
+        label: Chrome on macOS
+        device: desktop
+        current: true
+        layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f
+        chart_id: c-7Qm2
+        market: btcusdt
+        timeframe: 1h
+        visible_start: 1764849600000
+        visible_end: 1766055600000
+        live: true
+        opened_at: '2026-12-18T08:01:12Z'
+        last_active_at: '2026-12-18T10:59:41Z'
     DrawingToolList:
       summary: One built-in tool
       value:
@@ -1930,6 +2117,17 @@ components:
       required: true
       description: The chart's id within its layout (`Chart.id`).
       schema: { $ref: '#/components/schemas/ChartId' }
+    ViewId:
+      name: view_id
+      in: path
+      required: true
+      description: The view's id (`View.id`), or `current` for the view the user interacted with last.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 64
+        pattern: '^[A-Za-z0-9_-]+$'
+        examples: [current, v-8Kq2mZ4tW1]
     DrawingId:
       name: drawing_id
       in: path
@@ -2052,6 +2250,16 @@ components:
         No such resource visible to the caller (`not-found`); for trades also
         `trades-not-recorded`. Resources of other users are indistinguishable
         from missing ones.
+      headers:
+        Request-Id: { $ref: '#/components/headers/Request-Id' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ViewNotFound:
+      description: |
+        `not-found`: no open view has this id (its tab was closed, or it
+        never existed). `no-open-view`: `current` was asked for and the user
+        has no chart open in the app.
       headers:
         Request-Id: { $ref: '#/components/headers/Request-Id' }
       content:
@@ -2230,6 +2438,7 @@ components:
         - account-blocked
         - not-found
         - trades-not-recorded
+        - no-open-view
         - idempotency-in-progress
         - precondition-failed
         - validation-failed
@@ -2606,8 +2815,9 @@ components:
             - $ref: '#/components/schemas/MarketId'
             - type: 'null'
           description: |
-            The chart's own market; `null` when the chart follows the market
-            selected in the app, which is not stored with the layout.
+            The market the chart shows: its own, else the layout's market (the
+            one last selected in the app on this layout); `null` when the
+            layout has no market saved yet.
         timeframe:
           oneOf:
             - $ref: '#/components/schemas/Timeframe'
@@ -2630,6 +2840,116 @@ components:
         timeframe:
           $ref: '#/components/schemas/Timeframe'
           description: The timeframe the chart shows from now on.
+
+    View:
+      type: object
+      description: |
+        A chart open in the app: one browser tab, window or phone showing
+        the app.
+      required: [id, label, device, current, layout_id, chart_id, market, timeframe, visible_start, visible_end, live, opened_at, last_active_at]
+      properties:
+        id:
+          type: string
+          description: The view's id, for as long as its tab stays open.
+          examples: [v-8Kq2mZ4tW1]
+        label:
+          type: string
+          description: The browser and operating system of the tab, to tell views apart.
+          examples: [Chrome on macOS, Safari on iOS]
+        device:
+          type: string
+          description: Whether the app runs on a computer or a phone. An open set; new values may appear within v1.
+          examples: [desktop, phone]
+        current:
+          type: boolean
+          description: |
+            The view the user interacted with last (focus, click, scroll,
+            key): the chart the user means by "my chart". At most one view is
+            current.
+        layout_id:
+          oneOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+          description: The layout the tab shows; `null` before it shows one.
+        chart_id:
+          oneOf:
+            - $ref: '#/components/schemas/ChartId'
+            - type: 'null'
+          description: The chart the tab shows, the focused one when the layout holds several; `null` before it shows one.
+        market:
+          oneOf:
+            - $ref: '#/components/schemas/MarketId'
+            - type: 'null'
+          description: The market the chart shows.
+        timeframe:
+          oneOf:
+            - $ref: '#/components/schemas/Timeframe'
+            - type: 'null'
+          description: '`null` when the chart''s timeframe cannot be written in the public form (below one second).'
+        visible_start:
+          oneOf:
+            - type: integer
+              format: int64
+            - type: 'null'
+          description: Open time of the first bar on screen, epoch ms; `null` before the chart shows bars.
+        visible_end:
+          oneOf:
+            - type: integer
+              format: int64
+            - type: 'null'
+          description: Open time of the last bar on screen, epoch ms; `null` before the chart shows bars.
+        live:
+          type: boolean
+          description: The newest bar is on screen and the chart follows new bars.
+        opened_at:
+          type: string
+          format: date-time
+          description: When the tab opened.
+        last_active_at:
+          oneOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+          description: When the user last interacted with the tab; `null` when not yet.
+
+    ViewList:
+      type: object
+      description: Every chart open in the app, the current one first.
+      required: [data]
+      properties:
+        data:
+          type: array
+          description: The open views, the current one first, then by when the user last interacted with them.
+          items: { $ref: '#/components/schemas/View' }
+
+    ViewRange:
+      type: object
+      description: |
+        The time range to show. One of: `span`; `span` and `end`; `start`
+        and `end`; `start`; `end`.
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        span:
+          type: string
+          description: |
+            How much time to show, ending at `end` or, without it, at the
+            newest bar: a count and a unit, `m` minutes, `h` hours, `D` days,
+            `W` weeks, `M` months, `Y` years (`90m`, `12h`, `5D`, `2W`, `3M`,
+            `1Y`). Not with `start`.
+          pattern: '^[1-9][0-9]{0,3}(m|h|D|W|M|Y)$'
+          examples: [2W, 3M]
+        start:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The first time to show, epoch ms; not in the future. Without `end`, everything up to the newest bar.
+        end:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The last time to show, epoch ms; not in the future. Alone, the zoom stays and the chart scrolls to it.
 
     DrawingTool:
       type: object

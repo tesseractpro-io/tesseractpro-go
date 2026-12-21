@@ -344,8 +344,9 @@ type Chart struct {
 	ID string `json:"id"`
 	// LayoutID is the layout the chart belongs to.
 	LayoutID string `json:"layout_id"`
-	// Market is the chart's own market; nil when the chart follows the
-	// market selected in the app, which is not stored with the layout.
+	// Market is the market the chart shows: its own, else the layout's market
+	// (the one last selected in the app on this layout); nil when the layout
+	// has no market saved yet.
 	Market *string `json:"market"`
 	// Timeframe is the chart's timeframe; nil when it cannot be written in
 	// the public form (below one second).
