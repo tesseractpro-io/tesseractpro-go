@@ -1,0 +1,7 @@
+{
+  "id": "input_0",
+  "title": "Length",
+  "type": "int",
+  "default": 14,
+  "min": 1
+}

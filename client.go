@@ -33,7 +33,7 @@ const (
 	Version = "0.1.0" // x-release-please-version
 	// SpecVersion is the version of the API contract (spec/VERSION) this
 	// library is built from.
-	SpecVersion = "1.0.0-draft.12"
+	SpecVersion = "1.0.0-draft.13"
 
 	// DefaultBaseURL is the production endpoint of API version 1.
 	DefaultBaseURL = "https://api.tesseractpro.io/v1"
@@ -143,7 +143,7 @@ func NewClient(opts ...Option) (*Client, error) {
 	}
 	c.Me = &MeService{c}
 	c.Markets = &MarketsService{c}
-	c.Layouts = &LayoutsService{client: c, Charts: &ChartsService{c}}
+	c.Layouts = &LayoutsService{client: c, Charts: &ChartsService{client: c, Indicators: &IndicatorsService{c}}}
 	c.Views = &ViewsService{c}
 	c.DrawingTools = &DrawingToolsService{c}
 	c.Drawings = &DrawingsService{c}
