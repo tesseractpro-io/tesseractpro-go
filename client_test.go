@@ -14,11 +14,13 @@ import (
 )
 
 const (
-	testLayoutID  = "5a7b9c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d"
-	testDrawingID = "0c4d2a1b-6e8f-4a0b-9c1d-2e3f4a5b6c7d"
-	testToolID    = "7f0c6a52-2b8e-4c41-9a51-0d2f3c8e9b10"
-	testAccountID = "8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b"
-	testOrderID   = "4f2a9c7e-1b3d-4e5f-8a6b-7c9d0e1f2a3b"
+	testLayoutID    = "5a7b9c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d"
+	testScriptID    = "2b7d4c1e-9f3a-4e6b-8c2d-1a5f7e9b3c4d"
+	testIndicatorID = "6f1e2d3c-4b5a-4968-8778-695a4b3c2d1e"
+	testDrawingID   = "0c4d2a1b-6e8f-4a0b-9c1d-2e3f4a5b6c7d"
+	testToolID      = "7f0c6a52-2b8e-4c41-9a51-0d2f3c8e9b10"
+	testAccountID   = "8a3e5c1f-2b4d-4e6f-9a1b-3c5d7e9f0a2b"
+	testOrderID     = "4f2a9c7e-1b3d-4e5f-8a6b-7c9d0e1f2a3b"
 )
 
 func testDrawingCreate() DrawingCreate {
