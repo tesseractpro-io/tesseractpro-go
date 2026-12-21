@@ -1,0 +1,24 @@
+{
+  "data": [
+    {
+      "book": "tscript",
+      "path": "reference/ta",
+      "language": "en",
+      "title": "ta — technical analysis",
+      "section": "ta.rsi",
+      "heading": "ta.rsi",
+      "url": "https://app.tesseractpro.io/docs/tscript/reference/ta#ta.rsi",
+      "snippet": "ta.rsi(source, length) → series float Relative strength index…"
+    },
+    {
+      "book": "tscript",
+      "path": "cookbook/rsi-divergence",
+      "language": "en",
+      "title": "RSI with divergence detection",
+      "section": null,
+      "heading": null,
+      "url": "https://app.tesseractpro.io/docs/tscript/cookbook/rsi-divergence",
+      "snippet": "The RSI with regular bullish and bearish divergences…"
+    }
+  ]
+}

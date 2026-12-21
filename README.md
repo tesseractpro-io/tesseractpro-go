@@ -118,6 +118,8 @@ Method names follow the `operationId`s of the API.
 | `client.Trading.Orders` | `List`, `ListAll`, `Place`, `Get`, `Modify`, `Cancel` | `trading:read`, `trading:write` |
 | `client.Trading.Fills` | `List`, `ListAll` | `trading:read` |
 | `client.Realtime` | `CreateToken`, `Connect` | any |
+| `client.Docs` | `Search`, `Get` | any |
+| `client.Scripts` | `Check` | `scripts:read` |
 
 Market-data times (`Candle.Time`, `Trade.Time`, `Point.Time`) are Unix epoch milliseconds, as in
 the API; `Candle.OpenTime`, `Trade.ExecutedAt` and `tesseractpro.PointAt` convert. Optional

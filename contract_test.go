@@ -77,6 +77,14 @@ var openAPITypes = map[string]any{
 	"Fill":                 Fill{},
 	"FillPage":             FillPage{},
 	"OrderRejectReason":    OrderRejectReason(""),
+	"DocBook":              DocBook(""),
+	"DocPath":              "",
+	"DocHit":               DocHit{},
+	"DocHitList":           DocHitList{},
+	"DocPage":              DocPage{},
+	"ScriptCheckRequest":   ScriptCheckRequest{},
+	"ScriptCheck":          ScriptCheck{},
+	"ScriptDiagnostic":     ScriptDiagnostic{},
 }
 
 // asyncAPITypes maps the component schemas of spec/asyncapi.yaml to their
@@ -469,6 +477,18 @@ var operationCalls = map[string]func(ctx context.Context, c *Client) error{
 	},
 	"listFills": func(ctx context.Context, c *Client) error {
 		_, err := c.Trading.Fills.List(ctx, testAccountID, &ListFillsParams{Market: "btcusdt", Realized: true, Limit: 20})
+		return err
+	},
+	"searchDocs": func(ctx context.Context, c *Client) error {
+		_, err := c.Docs.Search(ctx, "relative strength index", &SearchDocsParams{Book: DocBookTScript, Language: "en", Limit: 5})
+		return err
+	},
+	"getDoc": func(ctx context.Context, c *Client) error {
+		_, err := c.Docs.Get(ctx, DocBookTScript, &GetDocParams{Path: "reference/ta", Language: "nl"})
+		return err
+	},
+	"checkScript": func(ctx context.Context, c *Client) error {
+		_, err := c.Scripts.Check(ctx, "//@version=6\nindicator(\"RSI\")\nplot(ta.rsi(close, 14))\n")
 		return err
 	},
 }
