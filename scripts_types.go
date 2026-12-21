@@ -67,7 +67,10 @@ type ScriptUpdate struct {
 
 // ChartIndicator is an indicator on a chart.
 type ChartIndicator struct {
-	ID       string         `json:"id"`
+	ID string `json:"id"`
+	// LayoutID and ChartID are the chart the indicator is on.
+	LayoutID string         `json:"layout_id"`
+	ChartID  string         `json:"chart_id"`
 	ScriptID string         `json:"script_id"`
 	Overlay  bool           `json:"overlay"`
 	Inputs   map[string]any `json:"inputs"`

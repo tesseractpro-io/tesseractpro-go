@@ -111,6 +111,8 @@ Method names follow the `operationId`s of the API.
 | `client.Markets` | `List`, `ListAll`, `Get`, `Quotes`, `Candles`, `CandlesAll`, `Trades`, `TradesAll` | `market:read` |
 | `client.Layouts` | `List`, `ListAll`, `Get` | `layouts:read` |
 | `client.Layouts.Charts` | `Get`, `Update` | `layouts:read`, `layouts:write` |
+| `client.Views` | `List`, `Get`, `SetRange`, `AddIndicator` | `layouts:read`, `layouts:write` |
+| `client.Indicators` | `List`, `ListAll` | `layouts:read` |
 | `client.DrawingTools` | `List` | `drawings:read` |
 | `client.Drawings` | `List`, `ListAll`, `Create`, `Get`, `Update`, `Delete` | `drawings:read`, `drawings:write` |
 | `client.Trading.Accounts` | `List`, `Create`, `Get`, `Delete`, `Reset`, `Balance` | `trading:read`, `trading:write` |

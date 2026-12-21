@@ -33,7 +33,7 @@ const (
 	Version = "0.1.0" // x-release-please-version
 	// SpecVersion is the version of the API contract (spec/VERSION) this
 	// library is built from.
-	SpecVersion = "1.0.0-draft.13"
+	SpecVersion = "1.0.0-draft.14"
 
 	// DefaultBaseURL is the production endpoint of API version 1.
 	DefaultBaseURL = "https://api.tesseractpro.io/v1"
@@ -66,6 +66,8 @@ type Client struct {
 	Layouts *LayoutsService
 	// Views reads the charts open in the app and zooms and scrolls them.
 	Views *ViewsService
+	// Indicators lists the indicators you can put on a chart.
+	Indicators *IndicatorCatalogService
 	// DrawingTools lists the tools drawings are made with.
 	DrawingTools *DrawingToolsService
 	// Drawings reads, creates, changes and deletes drawings.
@@ -145,6 +147,7 @@ func NewClient(opts ...Option) (*Client, error) {
 	c.Markets = &MarketsService{c}
 	c.Layouts = &LayoutsService{client: c, Charts: &ChartsService{client: c, Indicators: &IndicatorsService{c}}}
 	c.Views = &ViewsService{c}
+	c.Indicators = &IndicatorCatalogService{c}
 	c.DrawingTools = &DrawingToolsService{c}
 	c.Drawings = &DrawingsService{c}
 	c.Trading = newTradingService(c)

@@ -91,6 +91,8 @@ var openAPITypes = map[string]any{
 	"ScriptInput":          ScriptInput{},
 	"ScriptCreate":         ScriptCreate{},
 	"ScriptUpdate":         ScriptUpdate{},
+	"Indicator":            Indicator{},
+	"IndicatorPage":        IndicatorPage{},
 	"ChartIndicator":       ChartIndicator{},
 	"ChartIndicatorList":   ChartIndicatorList{},
 	"ChartIndicatorCreate": ChartIndicatorCreate{},
@@ -412,6 +414,14 @@ var operationCalls = map[string]func(ctx context.Context, c *Client) error{
 	},
 	"listViews": func(ctx context.Context, c *Client) error { _, err := c.Views.List(ctx); return err },
 	"getView":   func(ctx context.Context, c *Client) error { _, err := c.Views.Get(ctx, ViewCurrent); return err },
+	"addViewIndicator": func(ctx context.Context, c *Client) error {
+		_, err := c.Views.AddIndicator(ctx, ViewCurrent, ChartIndicatorCreate{ScriptID: testScriptID})
+		return err
+	},
+	"listIndicators": func(ctx context.Context, c *Client) error {
+		_, err := c.Indicators.List(ctx, &ListIndicatorsParams{Query: "vwap"})
+		return err
+	},
 	"setChartView": func(ctx context.Context, c *Client) error {
 		_, err := c.Views.SetRange(ctx, ViewCurrent, ViewRange{Span: Ptr("2W")})
 		return err

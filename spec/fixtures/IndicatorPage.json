@@ -1,0 +1,26 @@
+{
+  "data": [
+    {
+      "script_id": "f786a24e-c425-51b6-acd1-0de32d7474df",
+      "name": "VWAP with Standard Deviation Bands",
+      "description": "",
+      "source": "built_in",
+      "overlay": true,
+      "order_flow": true,
+      "inputs": [
+        {
+          "id": "input_0",
+          "title": "Anchor",
+          "type": "string",
+          "default": "Day",
+          "options": [
+            "Day",
+            "Week",
+            "Month"
+          ]
+        }
+      ]
+    }
+  ],
+  "next_cursor": null
+}

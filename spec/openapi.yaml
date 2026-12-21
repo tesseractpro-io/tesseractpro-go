@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tesseract Pro Public API
-  version: 1.0.0-draft.13
+  version: 1.0.0-draft.14
   summary: Market data, layouts, charts and drawings for Tesseract Pro accounts on the Pro plan.
   description: |
     The public REST API of Tesseract Pro, version 1. The official
@@ -28,7 +28,7 @@ info:
     | Scope | Grants |
     |---|---|
     | `market:read` | markets, quotes, candles, trades; market channels |
-    | `layouts:read` | layouts and their charts; the charts open in the app; layout events |
+    | `layouts:read` | layouts and their charts; the charts open in the app; the indicators you can put on a chart; layout events |
     | `layouts:write` | changing a chart's market and timeframe; zooming and scrolling a chart open in the app; adding and removing indicators |
     | `drawings:read` | drawings and drawing tools; drawing events |
     | `drawings:write` | creating, changing and deleting drawings |
@@ -664,6 +664,97 @@ paths:
         '500': { $ref: '#/components/responses/Internal' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
+  /views/{view_id}/indicators:
+    post:
+      operationId: addViewIndicator
+      summary: Put an indicator on a chart open in the app
+      description: |
+        Puts an indicator script on the chart a view shows, the current one
+        with `current`, as `addIndicator` does with a layout and a chart.
+        Every open app showing the layout shows the indicator at once.
+      tags: [views]
+      x-scope: layouts:write
+      security:
+        - apiKey: [layouts:write]
+      parameters:
+        - $ref: '#/components/parameters/ViewId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChartIndicatorCreate' }
+            example:
+              script_id: 2b7d4c1e-9f3a-4e6b-8c2d-1a5f7e9b3c4d
+              inputs: { input_0: 21 }
+      responses:
+        '201':
+          description: The indicator on the chart.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            Location: { $ref: '#/components/headers/Location' }
+            Idempotent-Replayed: { $ref: '#/components/headers/Idempotent-Replayed' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChartIndicator' }
+              examples:
+                chartIndicator: { $ref: '#/components/examples/ChartIndicator' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ViewNotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /indicators:
+    get:
+      operationId: listIndicators
+      summary: The indicators you can put on a chart
+      description: |
+        The indicators you can put on a chart with `addIndicator`: the
+        built-in ones, your own scripts and those shared with you.
+        With `query`, only the indicators whose name and description hold
+        every word of it, the best match of the name first.
+      tags: [layouts]
+      x-scope: layouts:read
+      security:
+        - apiKey: [layouts:read]
+      parameters:
+        - name: query
+          in: query
+          description: Words to search for, such as `volume profile`; upper and lower case are the same.
+          schema: { type: string, maxLength: 100 }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of indicators.
+          headers:
+            Request-Id: { $ref: '#/components/headers/Request-Id' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IndicatorPage' }
+              examples:
+                indicatorPage: { $ref: '#/components/examples/IndicatorPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PlanRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
   /layouts/{layout_id}/charts/{chart_id}/indicators:
     get:
       operationId: listChartIndicators
@@ -705,7 +796,7 @@ paths:
         own scripts, a built-in indicator or one shared with you. It draws
         on the price when the script is an overlay, else in a pane of its
         own. `inputs` set the script's inputs by their `id` (see
-        `getScript`); the others keep their defaults. Open apps showing
+        `listIndicators`); the others keep their defaults. Open apps showing
         the layout show the indicator at once. The layout's version
         changes: its new `ETag` is in the answer.
       tags: [layouts]
@@ -2689,10 +2780,26 @@ components:
           hline(30)
         inputs:
           - { id: input_0, title: RSI length, type: int, default: 14, min: 1 }
+    IndicatorPage:
+      summary: The indicators that match "vwap"
+      value:
+        data:
+          - script_id: f786a24e-c425-51b6-acd1-0de32d7474df
+            name: VWAP with Standard Deviation Bands
+            description: VWAP anchored at the start of each UTC day, week or month with bands at ±1σ and ±2σ.
+            source: built_in
+            overlay: true
+            order_flow: true
+            inputs:
+              - { id: input_0, title: Anchor, type: string, default: Day, options: [Day, Week, Month] }
+              - { id: input_2, title: Band 1 multiplier, type: float, default: 1, min: 0.1, step: 0.1 }
+        next_cursor: null
     ChartIndicator:
       summary: The RSI on a chart
       value:
         id: 6f1e2d3c-4b5a-4968-8778-695a4b3c2d1e
+        layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f
+        chart_id: c-7Qm2
         script_id: 2b7d4c1e-9f3a-4e6b-8c2d-1a5f7e9b3c4d
         overlay: false
         inputs: { input_0: 21 }
@@ -2701,6 +2808,8 @@ components:
       value:
         data:
           - id: 6f1e2d3c-4b5a-4968-8778-695a4b3c2d1e
+            layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f
+            chart_id: c-7Qm2
             script_id: 2b7d4c1e-9f3a-4e6b-8c2d-1a5f7e9b3c4d
             overlay: false
             inputs: { input_0: 21 }
@@ -3951,14 +4060,62 @@ components:
           minLength: 1
           maxLength: 200000
 
+    Indicator:
+      type: object
+      description: An indicator you can put on a chart.
+      required: [script_id, name, description, source, overlay, order_flow, inputs]
+      properties:
+        script_id:
+          type: string
+          format: uuid
+          description: The indicator's script, the `script_id` that `addIndicator` takes.
+        name:
+          type: string
+          description: The indicator's name.
+        description:
+          type: string
+          description: What the indicator shows; empty when its author gives none.
+        source:
+          type: string
+          description: '`built_in` for an indicator by Tesseract Pro, `own` for one of your scripts, `shared` for one another user published or shared with you.'
+          enum: [built_in, own, shared]
+        overlay:
+          type: boolean
+          description: The indicator draws on the price, not in a pane of its own.
+        order_flow:
+          type: boolean
+          description: The indicator reads recorded trades and draws nothing on a market without them (`MarketCapabilities.trades`).
+        inputs:
+          type: array
+          description: The indicator's inputs with their defaults.
+          items: { $ref: '#/components/schemas/ScriptInput' }
+
+    IndicatorPage:
+      type: object
+      description: A page of indicators.
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          description: The indicators of this page, the best match first, then the built-in ones, then by name.
+          items: { $ref: '#/components/schemas/Indicator' }
+        next_cursor: { $ref: '#/components/schemas/NextCursor' }
+
     ChartIndicator:
       type: object
       description: An indicator on a chart.
-      required: [id, script_id, overlay, inputs]
+      required: [id, layout_id, chart_id, script_id, overlay, inputs]
       properties:
         id:
           type: string
           description: The indicator's id on its layout.
+        layout_id:
+          type: string
+          format: uuid
+          description: The layout the indicator is on.
+        chart_id:
+          $ref: '#/components/schemas/ChartId'
+          description: The chart the indicator is on.
         script_id:
           type: string
           format: uuid
