@@ -295,14 +295,37 @@ func TestSizing(t *testing.T) {
 		{1e-7, 8, 1e-7},
 	}
 	for _, tc := range ticks {
-		if got, err := RoundToTick(tc.price, tc.precision); err != nil || got != tc.want {
+		if got, err := RoundToTick(tc.price, &Market{Precision: tc.precision}); err != nil || got != tc.want {
 			t.Errorf("RoundToTick(%v, %d) = %v, %v; want %v", tc.price, tc.precision, got, err, tc.want)
 		}
 	}
-	if _, err := RoundToTick(1, -1); err == nil {
+	steps := []struct {
+		price     float64
+		precision int
+		step      float64
+		want      float64
+	}{
+		{6843.37, 2, 0.25, 6843.25},
+		{6843.38, 2, 0.25, 6843.5},
+		{6843.375, 2, 0.25, 6843.5}, // halfway rounds up
+		{6843.5, 2, 0.25, 6843.5},
+		{4512.34, 2, 0.1, 4512.3},
+		{4512.35, 2, 0.1, 4512.4}, // no float residue: 45124 * 0.1 = 4512.400000000001
+		{0.30000004, 8, 1e-7, 0.3},
+		{1234, 0, 5, 1235},
+	}
+	for _, tc := range steps {
+		if got, err := RoundToTick(tc.price, &Market{Precision: tc.precision, TickSize: &tc.step}); err != nil || got != tc.want {
+			t.Errorf("RoundToTick(%v, step %v) = %v, %v; want %v", tc.price, tc.step, got, err, tc.want)
+		}
+	}
+	if _, err := RoundToTick(1, &Market{Precision: 2, TickSize: Ptr(0.0)}); err == nil {
+		t.Error("price step 0 accepted")
+	}
+	if _, err := RoundToTick(1, &Market{Precision: -1}); err == nil {
 		t.Error("negative precision accepted")
 	}
-	if _, err := RoundToTick(0, 2); err == nil {
+	if _, err := RoundToTick(0, &Market{Precision: 2}); err == nil {
 		t.Error("price 0 accepted")
 	}
 

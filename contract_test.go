@@ -45,6 +45,8 @@ var openAPITypes = map[string]any{
 	"Layout":               Layout{},
 	"Chart":                Chart{},
 	"ChartUpdate":          ChartUpdate{},
+	"ChartScaling":         ChartScaling{},
+	"ChartScalingUpdate":   ChartScalingUpdate{},
 	"View":                 View{},
 	"ViewList":             ViewList{},
 	"ViewRange":            ViewRange{},

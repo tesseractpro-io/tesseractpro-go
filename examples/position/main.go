@@ -87,11 +87,11 @@ func run(ctx context.Context, client *tesseractpro.Client, accountID, marketID s
 	entry := position.EntryPrice
 	fmt.Fprintf(out, "position: %s %g at %g, liquidation at %g\n", position.Side, position.Quantity, entry, position.LiquidationPrice)
 
-	stopLoss, err := tesseractpro.RoundToTick(entry*0.98, market.Precision)
+	stopLoss, err := tesseractpro.RoundToTick(entry*0.98, market)
 	if err != nil {
 		return err
 	}
-	takeProfit, err := tesseractpro.RoundToTick(entry*1.03, market.Precision)
+	takeProfit, err := tesseractpro.RoundToTick(entry*1.03, market)
 	if err != nil {
 		return err
 	}
@@ -105,7 +105,7 @@ func run(ctx context.Context, client *tesseractpro.Client, accountID, marketID s
 	fmt.Fprintf(out, "stop loss %g, take profit %g\n", position.StopLoss.Price, position.TakeProfit.Price)
 
 	// Move the stop loss only; the take profit stays.
-	if stopLoss, err = tesseractpro.RoundToTick(entry*0.99, market.Precision); err != nil {
+	if stopLoss, err = tesseractpro.RoundToTick(entry*0.99, market); err != nil {
 		return err
 	}
 	position, err = client.Trading.Positions.Update(ctx, account.ID, market.ID, tesseractpro.PositionUpdate{

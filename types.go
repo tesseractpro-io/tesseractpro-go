@@ -180,6 +180,10 @@ type Market struct {
 	// Precision is the number of decimals the app shows the market's prices
 	// with.
 	Precision int `json:"precision"`
+	// TickSize is the step the market's prices move in (0.25 for es, an
+	// index future); the prices of an order are whole multiples of it. It is
+	// nil when the step is one unit of the last decimal, 10^-Precision.
+	TickSize *float64 `json:"tick_size,omitempty"`
 	// Continuous markets trade around the clock (no session calendar).
 	Continuous bool `json:"continuous"`
 	// MarketOpen reports whether the market is in a trading session now.
@@ -358,6 +362,10 @@ type Chart struct {
 	// Placement says whether the chart sits in the layout's grid
 	// (PlacementTiled) or floats over it (PlacementFloating).
 	Placement string `json:"placement"`
+	// Scaling is how the price scale is controlled, by timeframe, for the
+	// market the chart shows: the timeframe it shows and every other one with
+	// a saved scaling. A timeframe that is not listed is on ScalingAuto.
+	Scaling map[Timeframe]ChartScaling `json:"scaling"`
 	// ETag is the layout's version the chart was read at.
 	ETag string `json:"-"`
 }
@@ -365,12 +373,49 @@ type Chart struct {
 // GetETag returns the layout version the chart was read at.
 func (c *Chart) GetETag() string { return c.ETag }
 
-// ChartUpdate sets a chart's market, timeframe or both.
+// ScalingMode is how a price scale is controlled.
+type ScalingMode string
+
+// Scaling modes.
+const (
+	// ScalingAuto fits the prices on screen.
+	ScalingAuto ScalingMode = "auto"
+	// ScalingLocked fixes the ratio between price and time.
+	ScalingLocked ScalingMode = "locked"
+	// ScalingFree leaves the scale where the user put it.
+	ScalingFree ScalingMode = "free"
+)
+
+// ChartScaling is how the price scale of a chart is controlled on one
+// timeframe.
+type ChartScaling struct {
+	// Mode is ScalingAuto, ScalingLocked or ScalingFree.
+	Mode ScalingMode `json:"mode"`
+	// Ratio is the locked ratio, in price units per bar: this price distance
+	// is as high on screen as one bar is wide. It is nil unless Mode is
+	// ScalingLocked.
+	Ratio *float64 `json:"ratio"`
+}
+
+// ChartScalingUpdate is the scaling to set on one timeframe.
+type ChartScalingUpdate struct {
+	// Mode is ScalingAuto, ScalingLocked or ScalingFree.
+	Mode ScalingMode `json:"mode"`
+	// Ratio is the ratio to lock, in price units per bar; required with
+	// ScalingLocked, nil with the other modes.
+	Ratio *float64 `json:"ratio,omitempty"`
+}
+
+// ChartUpdate sets a chart's market, timeframe or scaling.
 type ChartUpdate struct {
 	// Market is the market the chart shows from now on.
 	Market *string `json:"market,omitempty"`
 	// Timeframe is the timeframe the chart shows from now on.
 	Timeframe *Timeframe `json:"timeframe,omitempty"`
+	// Scaling is the price scale of each timeframe to change, for the market
+	// the chart shows, or Market when it is set too; timeframes left out stay
+	// as they are.
+	Scaling map[Timeframe]ChartScalingUpdate `json:"scaling,omitempty"`
 }
 
 // DrawingTool is a tool drawings can be made with.
@@ -458,6 +503,10 @@ type Drawing struct {
 	CreatedAt time.Time `json:"created_at"`
 	// UpdatedAt is when the drawing last changed.
 	UpdatedAt time.Time `json:"updated_at"`
+	// AlertsWaitForChart is only set in the answer of DrawingsService.Update:
+	// alerts on this drawing are paused until a chart in the app has
+	// calculated the area they watch.
+	AlertsWaitForChart bool `json:"alerts_wait_for_chart,omitempty"`
 	// ETag is the version the drawing was read at, for WithIfMatch.
 	ETag string `json:"-"`
 }

@@ -1,0 +1,17 @@
+{
+  "id": "es",
+  "name": "E-mini S&P 500",
+  "symbol": "es",
+  "currency": "usd",
+  "asset_type": "index",
+  "precision": 2,
+  "tick_size": 0.25,
+  "continuous": false,
+  "market_open": true,
+  "icon_url": null,
+  "lot_size": 1,
+  "min_quantity": 1,
+  "capabilities": {
+    "trades": false
+  }
+}

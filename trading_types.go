@@ -385,9 +385,9 @@ type Order struct {
 //
 // Quantity is in the market's base currency, a whole multiple of the
 // market's LotSize and at least its MinQuantity; prices and TrailAmount are
-// whole multiples of the market's tick, 10^-precision. Off-grid values are
-// refused, never rounded: QuantityFromAmount and RoundToTick put them on
-// the grid.
+// whole multiples of the market's tick: its TickSize, or 10^-Precision when
+// that is nil. Off-grid values are refused, never rounded:
+// QuantityFromAmount and RoundToTick put them on the grid.
 type OrderCreate struct {
 	// Market is the market to trade.
 	Market string `json:"market"`

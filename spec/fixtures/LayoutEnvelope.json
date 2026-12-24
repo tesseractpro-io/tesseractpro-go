@@ -21,14 +21,25 @@
           "layout_id": "5a7b9c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d",
           "market": "btcusdt",
           "timeframe": "1h",
-          "placement": "tiled"
+          "placement": "tiled",
+          "scaling": {
+            "1h": {
+              "mode": "auto",
+              "ratio": null
+            },
+            "15m": {
+              "mode": "locked",
+              "ratio": 4.25
+            }
+          }
         },
         {
           "id": "c2",
           "layout_id": "5a7b9c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d",
           "market": null,
           "timeframe": null,
-          "placement": "floating"
+          "placement": "floating",
+          "scaling": {}
         }
       ]
     }

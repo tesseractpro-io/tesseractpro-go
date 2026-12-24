@@ -62,7 +62,7 @@ func run(ctx context.Context, client *tesseractpro.Client, accountID, marketID s
 
 	// Size the order at 1,000 in the quote currency, on the market's grid:
 	// the API refuses quantities off the lot size and prices off the tick.
-	price, err := tesseractpro.RoundToTick(*last*0.95, market.Precision)
+	price, err := tesseractpro.RoundToTick(*last*0.95, market)
 	if err != nil {
 		return err
 	}
@@ -87,7 +87,7 @@ func run(ctx context.Context, client *tesseractpro.Client, accountID, marketID s
 	order := placed[0]
 	fmt.Fprintf(out, "placed %s: buy %g %s at %g in %q (%s)\n", order.ID, order.Quantity, order.Market, *order.Price, account.Name, order.Status)
 
-	lower, err := tesseractpro.RoundToTick(price*0.99, market.Precision)
+	lower, err := tesseractpro.RoundToTick(price*0.99, market)
 	if err != nil {
 		return err
 	}
@@ -107,7 +107,7 @@ func run(ctx context.Context, client *tesseractpro.Client, accountID, marketID s
 
 	// A buy limit above the market would fill at once: the API refuses it
 	// and says why.
-	above, err := tesseractpro.RoundToTick(*last*1.05, market.Precision)
+	above, err := tesseractpro.RoundToTick(*last*1.05, market)
 	if err != nil {
 		return err
 	}
