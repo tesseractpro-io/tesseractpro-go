@@ -140,7 +140,7 @@ func (s *ChartsService) Get(ctx context.Context, layoutID, chartID string, opts 
 	return &out, nil
 }
 
-// Update sets a chart's market or timeframe and changes nothing else in the
+// Update sets a chart's market, timeframe or scaling and changes nothing else in the
 // layout (updateChart). Pass WithIfMatch or WithIfMatchResource to apply
 // the change only while the layout is unchanged.
 func (s *ChartsService) Update(ctx context.Context, layoutID, chartID string, update ChartUpdate, opts ...RequestOption) (*Chart, error) {

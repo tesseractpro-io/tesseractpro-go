@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tesseract Pro Public API
-  version: 1.0.0-draft.14
+  version: 1.0.0-draft.18
   summary: Market data, layouts, charts and drawings for Tesseract Pro accounts on the Pro plan.
   description: |
     The public REST API of Tesseract Pro, version 1. The official
@@ -482,12 +482,20 @@ paths:
         '503': { $ref: '#/components/responses/Unavailable' }
     patch:
       operationId: updateChart
-      summary: Set a chart's market or timeframe
+      summary: Set a chart's market, timeframe or scaling
       description: |
         Changes one chart and nothing else in the layout; concurrent edits
         to other parts of the layout in the app are kept. Open apps show the
         change at once. With `If-Match`, the change applies only while the
         layout's `ETag` is unchanged.
+
+        `scaling` locks the ratio between price and time of the timeframes it
+        names, or gives them back to auto; the chart need not show them.
+        Scaling is saved per market and timeframe of a layout: charts of the
+        same layout on the same market and timeframe share it. A timeframe
+        whose scale type is logarithmic in the app cannot be locked
+        (`validation-failed`); choose another scale type in the app first.
+        When one part of a request is refused, nothing of it applies.
       tags: [layouts]
       x-scope: layouts:write
       security:
@@ -501,7 +509,16 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/ChartUpdate' }
-            example: { market: ethusdt, timeframe: 4h }
+            examples:
+              market:
+                summary: Another market and timeframe
+                value: { market: ethusdt, timeframe: 4h }
+              lock:
+                summary: Lock the ratio of 15 minutes, whatever the chart shows
+                value: { scaling: { 15m: { mode: locked, ratio: 4.25 } } }
+              auto:
+                summary: Give 15 minutes back to auto
+                value: { scaling: { 15m: { mode: auto } } }
       responses:
         '200':
           description: The changed chart.
@@ -1100,6 +1117,14 @@ paths:
         Sets the fields given. `points` replaces all points; `constants`
         sets the constants given and keeps the others. Validation is that of
         `createDrawing`.
+
+        An alert can watch an area that the drawing's tool calculates, such
+        as a zone or a channel. Only a chart in the app can calculate it.
+        When the change can move such an area, its alerts pause and the
+        answer has `alerts_wait_for_chart: true`. They go on by themselves
+        once a chart with the drawing is open in the app, at once when one
+        already is. A price that crossed the area during the pause does not
+        trigger them.
       tags: [drawings]
       x-scope: drawings:write
       security:
@@ -1629,8 +1654,9 @@ paths:
           fills.
         - `quantity` is in the market's base currency, a whole multiple of
           the market's `lot_size` and at least its `min_quantity`. Prices
-          and `trail_amount` are whole multiples of the market's tick,
-          `10^-precision`. Off-grid values are refused, never rounded.
+          and `trail_amount` are whole multiples of the market's tick: its
+          `tick_size`, or `10^-precision` when that is `null`. Off-grid
+          values are refused, never rounded.
         - A buy limit at or above the market, a sell limit at or below it, or
           a stop the market has already passed, is refused: it would fill or
           trigger at once.
@@ -2220,6 +2246,7 @@ components:
         currency: usdt
         asset_type: crypto
         precision: 2
+        tick_size: null
         continuous: true
         market_open: true
         icon_url: null
@@ -2236,6 +2263,7 @@ components:
             currency: usdt
             asset_type: crypto
             precision: 2
+            tick_size: null
             continuous: true
             market_open: true
             icon_url: null
@@ -2248,6 +2276,7 @@ components:
             currency: usdt
             asset_type: crypto
             precision: 2
+            tick_size: null
             continuous: true
             market_open: true
             icon_url: null
@@ -2302,11 +2331,11 @@ components:
         created_at: '2026-11-30T18:02:11Z'
         updated_at: '2026-12-18T10:14:59Z'
         charts:
-          - { id: c-7Qm2, layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f, market: btcusdt, timeframe: 1h, placement: tiled }
-          - { id: c-k91X, layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f, market: btcusdt, timeframe: 1D, placement: tiled }
+          - { id: c-7Qm2, layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f, market: btcusdt, timeframe: 1h, placement: tiled, scaling: { 15m: { mode: locked, ratio: 4.25 }, 1D: { mode: free, ratio: null }, 1h: { mode: auto, ratio: null } } }
+          - { id: c-k91X, layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f, market: btcusdt, timeframe: 1D, placement: tiled, scaling: { 15m: { mode: locked, ratio: 4.25 }, 1D: { mode: free, ratio: null } } }
     Chart:
       summary: A chart with its own market
-      value: { id: c-7Qm2, layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f, market: ethusdt, timeframe: 4h, placement: tiled }
+      value: { id: c-7Qm2, layout_id: 3f6c1d2e-8a4b-4c3d-9e1f-2a3b4c5d6e7f, market: ethusdt, timeframe: 4h, placement: tiled, scaling: { 15m: { mode: locked, ratio: 0.35 }, 4h: { mode: auto, ratio: null } } }
     ViewList:
       summary: A desktop tab in use and a phone
       value:
@@ -3370,6 +3399,9 @@ components:
         precision:
           type: integer
           description: The number of decimals the app shows the market's prices with.
+        tick_size:
+          type: [number, 'null']
+          description: The step the market's prices move in (0.25 for es, an index future); the prices of an order are whole multiples of it. `null` when it is one unit of the last decimal, `10^-precision`.
         continuous:
           type: boolean
           description: Trades around the clock (no session calendar).
@@ -3580,7 +3612,7 @@ components:
     Chart:
       type: object
       description: A chart of a layout.
-      required: [id, layout_id, market, timeframe, placement]
+      required: [id, layout_id, market, timeframe, placement, scaling]
       properties:
         id: { $ref: '#/components/schemas/ChartId' }
         layout_id:
@@ -3604,6 +3636,59 @@ components:
           type: string
           enum: [tiled, floating]
           description: Whether the chart sits in the layout's grid or floats over it.
+        scaling:
+          type: object
+          description: |
+            How the price scale is controlled, by timeframe (`15m`, `1h`), for
+            the market the chart shows: the timeframe the chart shows and
+            every other one with a saved scaling. A timeframe that is not
+            listed is on auto. Empty when `market` is `null`.
+          additionalProperties: { $ref: '#/components/schemas/ChartScaling' }
+
+    ChartScaling:
+      type: object
+      description: How the price scale of a chart is controlled on one timeframe.
+      required: [mode, ratio]
+      properties:
+        mode:
+          type: string
+          enum: [auto, locked, free]
+          description: |
+            `auto`: the chart fits the prices on screen. `locked`: the ratio
+            between price and time is fixed. `free`: the scale stays where
+            the user put it.
+        ratio:
+          oneOf:
+            - type: number
+            - type: 'null'
+          description: |
+            The locked ratio, in price units per bar: this price distance is
+            as high on screen as one bar is wide. `null` unless `mode` is
+            `locked`.
+
+    ChartScalingUpdate:
+      type: object
+      description: The scaling to set on one timeframe.
+      additionalProperties: false
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          enum: [auto, locked, free]
+          description: |
+            `auto`: the chart fits the prices on screen. `locked`: the ratio
+            between price and time is fixed at `ratio`. `free`: the scale
+            stays where it is, for the user to move.
+        ratio:
+          oneOf:
+            - type: number
+              minimum: 1.0e-12
+              maximum: 1.0e+10
+            - type: 'null'
+          description: |
+            The ratio to lock, in price units per bar, from 1e-12 to 1e10:
+            this price distance is as high on screen as one bar is wide.
+            Required with `locked`; left out or `null` with the other modes.
 
     ChartUpdate:
       type: object
@@ -3617,6 +3702,16 @@ components:
         timeframe:
           $ref: '#/components/schemas/Timeframe'
           description: The timeframe the chart shows from now on.
+        scaling:
+          type: object
+          description: |
+            The price scale of each timeframe to change, by timeframe (`15m`,
+            `1h`), for the market the chart shows, or `market` when the
+            request sets it. The timeframes must be offered in the layout's
+            space; the chart need not show them. Timeframes left out stay as
+            they are.
+          minProperties: 1
+          additionalProperties: { $ref: '#/components/schemas/ChartScalingUpdate' }
 
     View:
       type: object
@@ -4277,6 +4372,9 @@ components:
           type: string
           format: date-time
           description: When the drawing last changed.
+        alerts_wait_for_chart:
+          type: boolean
+          description: 'Only in the answer of `updateDrawing`, and only when `true`: alerts on this drawing are paused until a chart in the app has calculated the area they watch.'
 
     DrawingCreate:
       type: object

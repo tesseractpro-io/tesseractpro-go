@@ -16,7 +16,7 @@ account and trading events over WebSocket.
 > app or a repository. Keys are created in Tesseract Pro under **Settings → API keys** and work
 > while the account is on the Pro plan.
 
-**Status**: 0.x, built against version `1.0.0-draft.8` of the API contract (`spec/VERSION`).
+**Status**: 0.x, built against version `1.0.0-draft.18` of the API contract (`spec/VERSION`).
 Requires Go 1.23 or later.
 
 ## Install
@@ -147,7 +147,7 @@ market, err := client.Markets.Get(ctx, "btcusdt")
 // …
 // Quantities must be on the market's lot size and prices on its tick; the API
 // refuses anything else and never rounds. Size the order at 1,000 USDT:
-price, err := tesseractpro.RoundToTick(95000, market.Precision)
+price, err := tesseractpro.RoundToTick(95000, market)
 quantity, err := tesseractpro.QuantityFromAmount(1000, price, *market.LotSize)
 orders, err := client.Trading.Orders.Place(ctx, accountID, tesseractpro.OrderCreate{
 	Market:   "btcusdt",
@@ -192,7 +192,7 @@ closing, err := client.Trading.Positions.Close(ctx, accountID, "btcusdt")
   | Helper | Result |
   |---|---|
   | `QuantityFromAmount(amount, price, lotSize)` | `floor(amount / price / lotSize) × lotSize`; 0 below one lot, so compare with `MinQuantity` |
-  | `RoundToTick(price, precision)` | the nearest tick `10^-precision`, halfway rounding up |
+  | `RoundToTick(price, market)` | the nearest tick, halfway rounding up: the market's `TickSize` (0.25 for `es`), or `10^-Precision` when that is nil |
   | `RequiredMargin(quantity, price, leverage)` | `quantity × price / leverage`, the margin an order reserves |
   | `EstimatedLiquidationPrice(side, entry, leverage)` | long `entry × (1 − 0.5 / leverage)`, short `entry × (1 + 0.5 / leverage)` |
 

@@ -3,14 +3,14 @@ package tesseractpro
 import (
 	"fmt"
 	"math"
+	"math/big"
 	"strconv"
 	"strings"
 )
 
 // Order sizing as the Trading panel does it. Orders must be on the market's
-// grid (Market.LotSize, the tick 10^-Market.Precision); the API refuses
-// off-grid values and never rounds them, so these helpers round before an
-// order is placed.
+// grid (Market.LotSize and its tick); the API refuses off-grid values and
+// never rounds them, so these helpers round before an order is placed.
 
 // lotEpsilon lets steps that a float division lands just below (0.3 / 0.1 =
 // 2.9999…) still count.
@@ -53,25 +53,38 @@ func QuantityFromAmount(amount, price, lotSize float64) (float64, error) {
 	return strconv.ParseFloat(strconv.FormatFloat(lots*lotSize, 'f', decimals(lotSize), 64), 64)
 }
 
-// RoundToTick rounds price to the nearest tick of a market with this
-// precision (Market.Precision, a tick of 10^-precision); a price halfway
-// between two ticks rounds up. The shift is done on the decimal digits, so
-// a value such as 98817.295 rounds as written, not as its binary
-// approximation.
-func RoundToTick(price float64, precision int) (float64, error) {
+// RoundToTick rounds price to the nearest tick of market: its TickSize, or
+// 10^-Precision when it has none. A price halfway between two ticks rounds
+// up. The arithmetic is done on the decimal digits, so a value such as
+// 98817.295 rounds as written, not as its binary approximation.
+//
+//	price, err := tesseractpro.RoundToTick(6843.37, market) // 6843.25 on a tick of 0.25
+func RoundToTick(price float64, market *Market) (float64, error) {
 	if err := positive("price", price); err != nil {
 		return 0, err
 	}
-	if precision < 0 {
-		return 0, fmt.Errorf("tesseractpro: precision must be a whole number of decimals, got %d", precision)
+	if market.Precision < 0 {
+		return 0, fmt.Errorf("tesseractpro: precision must be a whole number of decimals, got %d", market.Precision)
 	}
-	mantissa, exp, _ := strings.Cut(strconv.FormatFloat(price, 'e', -1, 64), "e")
-	e, _ := strconv.Atoi(exp)
-	shifted, err := strconv.ParseFloat(mantissa+"e"+strconv.Itoa(e+precision), 64)
-	if err != nil {
+	tick := math.Pow10(-market.Precision)
+	if market.TickSize != nil {
+		tick = *market.TickSize
+	}
+	if err := positive("tick size", tick); err != nil {
 		return 0, err
 	}
-	return strconv.ParseFloat(strconv.FormatFloat(math.Floor(shifted+0.5), 'f', 0, 64)+"e-"+strconv.Itoa(precision), 64)
+	step := decimal(tick)
+	ticks := new(big.Rat).Quo(decimal(price), step)
+	ticks.Add(ticks, big.NewRat(1, 2))
+	whole := new(big.Int).Quo(ticks.Num(), ticks.Denom())
+	rounded, _ := new(big.Rat).Mul(new(big.Rat).SetInt(whole), step).Float64()
+	return rounded, nil
+}
+
+// decimal is the number v is written as: 0.1, not its binary approximation.
+func decimal(v float64) *big.Rat {
+	r, _ := new(big.Rat).SetString(strconv.FormatFloat(v, 'g', -1, 64))
+	return r
 }
 
 // RequiredMargin is the margin an order reserves from the available
